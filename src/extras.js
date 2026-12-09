@@ -211,6 +211,12 @@ function levelPicker(where){
    <p class="small muted" style="margin:6px 0 0">${LEVELS.find(l=>l[0]===cur)[2]}.</p>`;
 }
 
+function seatsPicker(){
+  const r = st.room || {}; const opts = SEATS[r.game]; if (!opts || r.host !== st.me.id) return '';
+  const n = (r.players||[]).length;
+  return `<div class="row" style="margin:0 0 10px;align-items:center"><span class="small muted">Seats</span>${opts.map(k=>`<button class="btn small" data-rseats="${k}" aria-pressed="${(r.seats||3)===k}" ${k<n?'disabled':''}>${k}</button>`).join('')}</div>`;
+}
+
 // ----- friends -----
 st.lb.scope = ls('hp-lbscope') || 'all';
 if (!Array.isArray(st.profile.fr)) st.profile.fr = [];
@@ -228,6 +234,7 @@ function extrasRender(){
 }
 function extrasBind(on){
   on('#guidelobby','click',()=>{ saveName(); guideOpen(st.game); });
+  on('[data-rseats]','click',e=>{ const k = +e.currentTarget.dataset.rseats; if (st.room) st.room.seats = k; render(); hostSet({ seats: k }); });
   on('[data-timer]','click',e=>{ const n = +e.currentTarget.dataset.timer; if (st.room) st.room.timer = n; render(); hostSet({ timer: n }); });
   on('[data-lvl]','click',e=>{ const v = e.currentTarget.dataset.lvl; st.level = v; ls('hp-level', v); if (st.view==='wait' && st.room && st.room.host===st.me.id){ st.room.level = v; render(); hostSet({ level: v }); } else { saveName(); render(); } });
   on('[data-fr]','click',e=>{ e.stopPropagation(); toggleFriend(e.currentTarget.dataset.fr); });
