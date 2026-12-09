@@ -212,6 +212,9 @@ body:has(#tbar:not([hidden])) .wrap{padding-top:34px}
 .frb.ok{color:#7fd39b;font-weight:700}.linkbtn{background:none;border:0;color:var(--gold);text-decoration:underline;cursor:pointer;font:inherit;padding:0}
 .pubnote{background:rgba(79,157,224,.12);border:1px solid rgba(79,157,224,.35);border-radius:10px;padding:8px 10px;margin:0 0 10px}
 .friends .plist li{align-items:center}
+.myrank{background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:4px 0 12px}.myrank .rks{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;font-size:13px}.rkc{white-space:nowrap;padding:3px 10px;border-radius:99px;background:rgba(255,255,255,.05);border:1px solid var(--line)}
+.tier{font-style:normal;font-size:11px;font-weight:800;padding:1px 7px;border-radius:99px;border:1px solid var(--tc);color:var(--tc);vertical-align:1px}
+.lbf{gap:6px;margin:0 0 8px}.lbf .btn{min-height:32px;font-size:13px}.ratenote{margin:6px 0 0}.ratenote b{color:var(--gold)}
 </style>
 </head>
 <body>
@@ -510,7 +513,7 @@ function overModal(s){
   return `<div class="modal"><div class="panel"><h2>${esc(s.players[r.winner].name)} wins</h2>
    <ul class="sc">${r.lines.map(l=>`<li><span>${esc(s.players[l.o].name)} · ${esc(l.why.join(', '))}</span><span>pays ${l.amt}</span></li>`).join('')}</ul>
    <h3 style="font-size:16px;margin-top:12px">Running total</h3>${tot}
-   <div class="row" style="margin-top:14px">${isHost()?'<button class="btn pri" id="next">Deal next round</button>':'<span class="muted">Waiting for the host to deal…</span>'}<button class="btn" id="leave2">Leave</button></div></div></div>`;
+   ${rateNote(s)}<div class="row" style="margin-top:14px">${isHost()?'<button class="btn pri" id="next">Deal next round</button>':'<span class="muted">Waiting for the host to deal…</span>'}<button class="btn" id="leave2">Leave</button></div></div></div>`;
 }
 
 /*MJVIEW*/
@@ -525,7 +528,7 @@ function modal(s, me){
     if (r.draw) body = '<p>Nobody stopped before the cards ran out. Next round is a fresh deal.</p>';
     else body = `<p>${esc(s.players[r.winner].name)} scored <b>${r.score.total}</b>${s.go[r.winner]?` with ${s.go[r.winner]} Go`:''}${r.mult>1?`, ×${r.mult}`:''}.</p><ul class="sc">${r.lines.map(l=>`<li><span>${esc(s.players[l.o].name)}${l.why.length?' · '+l.why.join(', '):''}</span><span>pays ${r.pay[l.o]}</span></li>`).join('')}</ul>${r.gobak!=null?`<p class="small">${esc(s.players[r.gobak].name)} called Go and lost, so they pay for everyone.</p>`:''}`;
     const tot = `<ul class="sc">${s.players.map((p,i)=>`<li><span>${esc(p.name)}</span><span class="chips">${s.chips[i]>0?'+':''}${s.chips[i]} chips</span></li>`).join('')}</ul>`;
-    return `<div class="modal"><div class="panel"><h2>${r.draw?'Draw':esc(s.players[r.winner].name)+' wins'}</h2>${body}<h3 style="font-size:16px;margin-top:12px">Running total</h3>${tot}<div class="row" style="margin-top:14px">${isHost()?'<button class="btn pri" id="next">Deal next round</button>':'<span class="muted">Waiting for the host to deal…</span>'}<button class="btn" id="leave2">Leave</button></div></div></div>`;
+    return `<div class="modal"><div class="panel"><h2>${r.draw?'Draw':esc(s.players[r.winner].name)+' wins'}</h2>${body}<h3 style="font-size:16px;margin-top:12px">Running total</h3>${tot}${rateNote(s)}<div class="row" style="margin-top:14px">${isHost()?'<button class="btn pri" id="next">Deal next round</button>':'<span class="muted">Waiting for the host to deal…</span>'}<button class="btn" id="leave2">Leave</button></div></div></div>`;
   }
   return '';
 }
@@ -608,6 +611,7 @@ function enterRoom(code){
   render();
 }
 async function leave(){
+  if (st.online && st.room && st.room.status==='play'){ const s0 = gs(); if (s0 && s0.phase!=='over') recordLeave(s0); }
   clearTimeout(botTimer); chatStop(); fxState(null); if (st.cpUnsub){ st.cpUnsub(); st.cpUnsub=null; st.cpWatching=null; }
   if (st.online){
     if (st.unsub) st.unsub(); st.unsub=null;

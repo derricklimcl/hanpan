@@ -88,65 +88,179 @@ function roundOutcome(s, me){
   if (s.game==='mahjong' && r.w) { const V = MJ.VARIANTS[s.v]; label = `${V.name} mahjong · ${r.w.total} ${V.unit}${r.w.label?' '+r.w.label:''}`; }
   return { won, gain, label };
 }
+// ----- ranked: skill rating per game, season points across games -----
+const SEASON0 = Date.UTC(2026, 0, 5); // a Monday; seasons are 8-week blocks from here
+const seasonId = () => 'S' + (Math.floor((Date.now() - SEASON0) / (56 * 864e5)) + 1);
+const seasonEnds = () => { const n = Math.floor((Date.now() - SEASON0) / (56 * 864e5)) + 1; return new Date(SEASON0 + n * 56 * 864e5 - 864e5); };
+const TIERS = [[1400,'Jade','#3cc29a'],[1250,'Gold','#e2b04a'],[1100,'Silver','#c9d2de'],[0,'Bronze','#c98a54']];
+const tierOf = (v, dragon) => dragon ? ['Dragon','#e05a5a'] : TIERS.find(t => v >= t[0]).slice(1);
+const humansIn = s => s.players.filter(p => !p.bot);
+// each player's chip result for this round
+function gainsOf(s){
+  const r = s.result || {}; const n = s.players.length;
+  if (r.draw || r.winner == null) return Array(n).fill(0);
+  if (r.gain) return r.gain.slice();
+  const pay = r.pay || []; let total = r.total != null ? r.total : pay.reduce((a,b)=>a+b,0);
+  if (s.game==='mahjong') total += r.pot || 0;
+  return s.players.map((_, i) => i === r.winner ? total : -(pay[i] || 0));
+}
+const placeOf = (g, i) => 1 + g.filter(x => x > g[i]).length;
+// +1 / +2 season points for a big hand, by game
+function bigHandBonus(s, me){
+  const r = s.result || {}; if (r.draw) return 0;
+  if (s.game==='cpoker'){ if (r.nat && r.nat[me]) return 2; return (r.pairs||[]).some(x => x.note==='scoop' && ((x.i===me && x.v>0) || (x.j===me && x.v<0))) ? 1 : 0; }
+  if (r.winner !== me) return 0;
+  if (s.game==='mahjong' && r.w){ const t = r.w.total; const th = { hk:[7,10], my:[4,5], tw:[6,10], riichi:[6,11] }[s.v] || [99,99]; return t >= th[1] ? 2 : t >= th[0] ? 1 : 0; }
+  if (s.game==='gostop'){ const t = r.score ? r.score.total : 0; return (s.go && s.go[me] >= 3) || t >= 15 ? 2 : t >= 10 ? 1 : 0; }
+  if (s.game==='big2') return r.total >= 35 ? 2 : r.total >= 20 ? 1 : 0;
+  if (s.game==='rummy') return r.total >= 100 ? 2 : r.total >= 60 ? 1 : 0;
+  return 0;
+}
+const ratingOf = (uid, game) => { const d = st.lb.stats.find(x => x.id === uid); return d && d.r && d.r[game] ? d.r[game] : { v:1000, n:0 }; };
+// my new rating after a round, from my placing against every other human at the table
+function rateRound(s, me, places){
+  const mine = ratingOf(st.uid, s.game); const opp = s.players.map((p,i)=>({ p, i })).filter(x => x.i !== me && !x.p.bot);
+  if (!opp.length) return null;
+  let sum = 0;
+  for (const { p, i } of opp){
+    const rj = p.uid ? ratingOf(p.uid, s.game).v : 1000;
+    const E = 1 / (1 + Math.pow(10, (rj - mine.v) / 400));
+    const S = places[me] < places[i] ? 1 : places[me] > places[i] ? 0 : 0.5;
+    sum += S - E;
+  }
+  const K = mine.n < 10 ? 40 : 20;
+  return { v: Math.round(mine.v + K * sum / opp.length), n: mine.n + 1, d: Math.round(K * sum / opp.length) };
+}
+function seasonPts(s, me, g, places){
+  const n = s.players.length;
+  if (places[me] === 1 && g[me] > 0) return 3 + Math.min(2, bigHandBonus(s, me));
+  if ((places[me] === 2 && n >= 3) || g[me] >= 0) return 1 + (s.game==='cpoker' ? Math.min(2, bigHandBonus(s, me)) : 0);
+  return 0;
+}
+function addPts(d, game, pts){
+  const sid = seasonId(), wid = weekId();
+  if (!d.sp || d.sp.id !== sid) d.sp = { id: sid, g: {} }; d.sp.g[game] = (d.sp.g[game] || 0) + pts;
+  if (!d.wp || d.wp.id !== wid) d.wp = { id: wid, g: {} }; d.wp.g[game] = (d.wp.g[game] || 0) + pts;
+}
 async function recordStats(s){
   const me = myIdx(); if (me < 0 || !st.db || !st.uid || !s.rid) return;
-  const o = roundOutcome(s, me); if (!o) return;
+  const o = roundOutcome(s, me); const draw = !!(s.result && s.result.draw);
+  if (!o && !draw) return;
+  const ranked = humansIn(s).length >= 2;
   const ref = st.db.doc('stats/'+st.uid);
   try {
     const snap = await ref.get();
     const d = snap.exists ? JSON.parse(JSON.stringify(snap.data())) : {};
     if (d.lk === s.rid) return;
-    d.g = d.g || {}; const g = d.g[s.game] = d.g[s.game] || { p:0, w:0, c:0, best:0, bl:'', st:0, bs:0 };
-    g.p++; g.c = Math.round((g.c + o.gain)*10)/10;
-    if (o.won){ g.w++; g.st++; g.bs = Math.max(g.bs, g.st); if (o.gain > g.best){ g.best = o.gain; g.bl = o.label; } } else g.st = 0;
-    const wid = weekId(); if (!d.wk || d.wk.id !== wid) d.wk = { id: wid, g: {} };
-    const wg = d.wk.g[s.game] = d.wk.g[s.game] || { p:0, w:0, c:0 }; wg.p++; if (o.won) wg.w++; wg.c = Math.round((wg.c + o.gain)*10)/10;
+    if (o){
+      d.g = d.g || {}; const g = d.g[s.game] = d.g[s.game] || { p:0, w:0, c:0, best:0, bl:'', st:0, bs:0 };
+      g.p++; g.c = Math.round((g.c + o.gain)*10)/10;
+      if (o.won){ g.w++; g.st++; g.bs = Math.max(g.bs, g.st); if (o.gain > g.best){ g.best = o.gain; g.bl = o.label; } } else g.st = 0;
+      const wid = weekId(); if (!d.wk || d.wk.id !== wid) d.wk = { id: wid, g: {} };
+      const wg = d.wk.g[s.game] = d.wk.g[s.game] || { p:0, w:0, c:0 }; wg.p++; if (o.won) wg.w++; wg.c = Math.round((wg.c + o.gain)*10)/10;
+    }
+    if (ranked){
+      const g = gainsOf(s); const places = g.map((_, i) => placeOf(g, i));
+      const nr = rateRound(s, me, places);
+      if (nr){ d.r = d.r || {}; d.r[s.game] = { v: nr.v, n: nr.n }; st.lastRate = { rid: s.rid, d: nr.d, v: nr.v, game: s.game }; }
+      const pts = seasonPts(s, me, g, places); addPts(d, s.game, pts); st.lastPts = { rid: s.rid, pts };
+      if (st.view === 'game') render();
+    }
     d.lk = s.rid; d.at = Date.now();
     await ref.set(d);
   } catch(e){ console.warn('stats', e); }
 }
+// leaving a ranked round before it ends counts as last place
+async function recordLeave(s){
+  const me = myIdx(); if (me < 0 || !st.db || !st.uid || !s || !s.rid || s.phase === 'over' || humansIn(s).length < 2) return;
+  try {
+    const ref = st.db.doc('stats/'+st.uid); const snap = await ref.get();
+    const d = snap.exists ? JSON.parse(JSON.stringify(snap.data())) : {};
+    if (d.lk === s.rid) return;
+    const places = s.players.map((_, i) => i === me ? s.players.length : 1);
+    const nr = rateRound(s, me, places);
+    if (nr){ d.r = d.r || {}; d.r[s.game] = { v: nr.v, n: nr.n }; }
+    addPts(d, s.game, 0);
+    const g = (d.g = d.g || {})[s.game]; if (g) g.st = 0;
+    d.lk = s.rid; d.at = Date.now(); await ref.set(d);
+  } catch(e){}
+}
+function rateNote(s){
+  const lr = st.lastRate && st.lastRate.rid === s.rid ? st.lastRate : null, lp = st.lastPts && st.lastPts.rid === s.rid ? st.lastPts : null;
+  if (!lr && !lp) return humansIn(s).length < 2 && s.phase === 'over' ? '<p class="small muted ratenote">Practice round: only games with 2 or more people count for rating and season points.</p>' : '';
+  return `<p class="small ratenote">${lr ? `Rating ${lr.d >= 0 ? '+' : ''}${lr.d} → <b>${lr.v}</b>` : ''}${lr && lp ? ' · ' : ''}${lp ? `<b>+${lp.pts}</b> season point${lp.pts===1?'':'s'}` : ''}</p>`;
+}
 
 // ----- leaderboards -----
-st.lb = { game:'all', type:'earn', stats:[], profiles:{}, loaded:false };
-const LBT = [['earn','Top earners'],['week','This week'],['rate','Win rate'],['best','Biggest hand'],['streak','Win streak']];
+st.lb = { game:'all', type:'rating', fame:'best', stats:[], profiles:{}, loaded:false };
+const LBT = [['rating','Rating'],['week','This week'],['season','This season'],['fame','Hall of Fame']];
+const FAME = [['best','Biggest hand'],['streak','Longest streak'],['rounds','Most rounds'],['mastered','Games mastered']];
 function lbSubscribe(){
   if (!st.db || st.lbSub) return; st.lbSub = true;
   st.db.collection('stats').onSnapshot(snap=>{ st.lb.stats = snap.docs.map(d=>({ id:d.id, ...d.data() })); st.lb.loaded = true; if (st.view==='lobby') render(); }, ()=>{});
   st.db.collection('profiles').onSnapshot(snap=>{ const m = {}; snap.docs.forEach(d=>{ const x = d.data(); m[d.id] = { name: String(x.name||'Player').slice(0,16), av: cleanAv(x.av), h: typeof x.h==='string' && /^[a-z0-9_]{3,15}$/.test(x.h) ? x.h : '' }; if (d.id===st.uid && !st.frMerged && Array.isArray(x.fr)){ st.frMerged = true; const add = x.fr.filter(u=>typeof u==='string' && !st.profile.fr.includes(u)); if (add.length){ st.profile.fr = [...st.profile.fr, ...add].slice(-80); ls('hp-profile', JSON.stringify(st.profile)); } } }); st.lb.profiles = m; if (st.view==='lobby') render(); }, ()=>{});
 }
+// Dragon = top 1% of qualified players in a game, with at least 1400
+function dragonSet(game){
+  const q = st.lb.stats.filter(d => d.r && d.r[game] && d.r[game].n >= 10).sort((a,b) => b.r[game].v - a.r[game].v);
+  const k = Math.max(1, Math.ceil(q.length / 100)); return new Set(q.slice(0, k).filter(d => d.r[game].v >= 1400).map(d => d.id));
+}
 function lbRows(){
-  const { game, type } = st.lb; const wid = weekId(); const rows = [];
+  const { game, type } = st.lb; const wid = weekId(), sid = seasonId(); const rows = [];
   const fr = st.lb.scope==='friends' ? new Set([...(st.profile.fr||[]), st.uid]) : null;
+  const games = GAMES.filter(g=>g.ready).map(g=>g.id); const keysOf = o => game==='all' ? Object.keys(o||{}) : [game];
+  const dragons = {}; games.forEach(g => dragons[g] = dragonSet(g));
   for (const d of st.lb.stats){
     if (fr && !fr.has(d.id)) continue;
-    const gs0 = d.g || {}; const keys = game==='all' ? Object.keys(gs0) : [game];
-    const agg = { p:0, w:0, c:0, best:0, bl:'', bs:0 };
-    keys.forEach(k=>{ const g = gs0[k]; if (!g) return; agg.p+=+g.p||0; agg.w+=+g.w||0; agg.c+=+g.c||0; if ((+g.best||0) > agg.best){ agg.best=+g.best; agg.bl=String(g.bl||''); } agg.bs=Math.max(agg.bs, +g.bs||0); });
-    const wk = { p:0, w:0, c:0 };
-    if (d.wk && d.wk.id===wid) (game==='all'?Object.keys(d.wk.g||{}):[game]).forEach(k=>{ const g=(d.wk.g||{})[k]; if (g){ wk.p+=+g.p||0; wk.w+=+g.w||0; wk.c+=+g.c||0; } });
     const prof = st.lb.profiles[d.id] || { name:'Player', av:null };
-    let v, sub, show = true;
-    if (type==='earn'){ v = agg.c; sub = `${agg.p} round${agg.p===1?'':'s'}`; show = agg.p>0; }
-    else if (type==='week'){ v = wk.c; sub = `${wk.p} round${wk.p===1?'':'s'} this week`; show = wk.p>0; }
-    else if (type==='rate'){ v = agg.p ? agg.w/agg.p : 0; sub = `${agg.w} of ${agg.p} rounds`; show = agg.p>=10; }
-    else if (type==='best'){ v = agg.best; sub = agg.bl; show = agg.best>0; }
-    else { v = agg.bs; sub = `${agg.p} round${agg.p===1?'':'s'}`; show = agg.bs>0; }
-    if (show) rows.push({ id:d.id, prof, v, sub });
+    let v, sub, show = true, badge = null;
+    if (type==='rating'){
+      const cand = (game==='all' ? games : [game]).map(g => ({ g, r: d.r && d.r[g] })).filter(x => x.r && x.r.n >= 10).sort((a,b) => b.r.v - a.r.v);
+      if (!cand.length) continue; const top = cand[0];
+      v = top.r.v; sub = `${game==='all' ? gname(top.g) + ' · ' : ''}${top.r.n} rated rounds`; badge = tierOf(v, dragons[top.g].has(d.id));
+    } else if (type==='week' || type==='season'){
+      const src = type==='week' ? (d.wp && d.wp.id===wid ? d.wp.g : null) : (d.sp && d.sp.id===sid ? d.sp.g : null);
+      if (!src) continue; v = keysOf(src).reduce((a,k)=>a + (+src[k]||0), 0); sub = type==='week' ? 'this week' : 'this season'; show = keysOf(src).some(k => src[k] != null);
+    } else {
+      const gs0 = d.g || {}; const agg = { p:0, best:0, bl:'', bs:0 };
+      keysOf(gs0).forEach(k=>{ const g = gs0[k]; if (!g) return; agg.p += +g.p||0; if ((+g.best||0) > agg.best){ agg.best = +g.best; agg.bl = String(g.bl||''); } agg.bs = Math.max(agg.bs, +g.bs||0); });
+      const f = st.lb.fame;
+      if (f==='best'){ v = agg.best; sub = agg.bl; show = agg.best > 0; }
+      else if (f==='streak'){ v = agg.bs; sub = `${agg.p} rounds played`; show = agg.bs > 0; }
+      else if (f==='rounds'){ v = agg.p; sub = 'all games'; show = agg.p > 0; }
+      else { const m = games.filter(g => d.r && d.r[g] && d.r[g].n >= 10 && d.r[g].v >= 1250); v = m.length; sub = m.map(gname).join(', ') || 'Gold or higher in a game'; show = v > 0; }
+    }
+    if (show) rows.push({ id:d.id, prof, v, sub, badge });
   }
   rows.sort((a,b)=>b.v-a.v);
   return rows.slice(0, 25);
 }
+function myRankCard(){
+  if (!st.db || !st.uid || !st.lb.loaded) return '';
+  const d = st.lb.stats.find(x => x.id === st.uid) || {}; const games = GAMES.filter(g=>g.ready).map(g=>g.id);
+  const chips = games.map(g => { const r = d.r && d.r[g]; if (!r) return `<span class="rkc muted">${gname(g)}: unrated</span>`;
+    if (r.n < 10) return `<span class="rkc">${gname(g)}: ${r.v} <span class="muted">(${10 - r.n} more to place)</span></span>`;
+    const t = tierOf(r.v, dragonSet(g).has(st.uid)); return `<span class="rkc"><i class="tier" style="--tc:${t[1]}">${t[0]}</i> ${gname(g)} ${r.v}</span>`; }).join('');
+  const sp = d.sp && d.sp.id === seasonId() ? Object.values(d.sp.g||{}).reduce((a,b)=>a+b,0) : 0;
+  const ends = seasonEnds().toLocaleDateString(undefined, { day:'numeric', month:'short' });
+  return `<div class="myrank"><div class="small"><b>Season ${seasonId().slice(1)}</b> · ends ${esc(ends)} · you have <b>${sp}</b> season point${sp===1?'':'s'}</div><div class="rks">${chips}</div></div>`;
+}
 function lbHTML(){
-  const rows = st.db ? lbRows() : [];
-  const fmt = v => st.lb.type==='rate' ? Math.round(v*100)+'%' : st.lb.type==='streak' ? v+' in a row' : (v>0&&st.lb.type!=='best'?'+':'')+(Math.round(v*10)/10).toLocaleString()+' chips';
-  const empty = st.db && st.lb.loaded && st.lb.scope==='friends' && !(st.profile.fr||[]).length ? 'No friends yet. Add friends by username in the Friends box above.' : !st.db ? 'Leaderboards switch on once you are signed in to this page.' : !st.lb.loaded ? 'Loading…' : st.lb.type==='rate' ? 'Win rate shows players with at least 10 rounds.' : 'No results yet. Finish a round to get on the board.';
+  const rows = st.db ? lbRows() : []; const T = st.lb.type, F = st.lb.fame;
+  const fmt = v => T==='rating' ? String(v) : T==='fame' ? (F==='best' ? (v>0?'+':'')+(Math.round(v*10)/10).toLocaleString()+' chips' : F==='streak' ? v+' in a row' : F==='rounds' ? v.toLocaleString()+' rounds' : v+' game'+(v===1?'':'s')) : v+' pts';
+  const empty = st.db && st.lb.loaded && st.lb.scope==='friends' && !(st.profile.fr||[]).length ? 'No friends yet. Add friends by username in the Friends box above.' : !st.db ? 'Leaderboards switch on once you are signed in to this page.' : !st.lb.loaded ? 'Loading…' : T==='rating' ? 'Ratings show after 10 rated rounds in a game. Rated rounds need at least 2 people at the table.' : T==='fame' ? 'No results yet. Finish a round to get on the board.' : 'No season points yet. Play a round with at least one other person.';
+  const help = T==='rating' ? 'Skill rating per game, from 1,000. Beat stronger players to climb faster. Bronze, Silver from 1,100, Gold from 1,250, Jade from 1,400, Dragon for the top 1%.'
+    : T==='fame' ? 'All-time records. Every finished round counts here, including practice.'
+    : 'Win a round: 3 pts (+1 or +2 for a big hand). Second place or breaking even: 1 pt. Only rounds with at least 2 people count. Leaving mid-round counts as last place.';
   return `<section class="panel lb" style="margin-top:24px" aria-label="Leaderboards">
     <div class="top" style="margin-bottom:6px"><h2>Leaderboards</h2>
       <div class="row lbg">${[['all','All games'],...GAMES.filter(g=>g.ready).map(g=>[g.id,g.name])].map(([k,n])=>`<button class="btn small" data-lbg="${k}" aria-pressed="${st.lb.game===k}">${n}</button>`).join('')}</div></div>
+    ${myRankCard()}
     <div class="row lbs">${[['all','Everyone'],['friends','Friends']].map(([k,n])=>`<button class="btn small" data-lbs="${k}" aria-pressed="${st.lb.scope===k}">${n}${k==='friends'&&st.profile.fr.length?' ('+st.profile.fr.length+')':''}</button>`).join('')}</div>
-    <div class="row lbt" role="tablist">${LBT.map(([k,n])=>`<button class="tab" role="tab" data-lbt="${k}" aria-selected="${st.lb.type===k}">${n}</button>`).join('')}</div>
-    ${rows.length ? `<ol class="lbl">${rows.map((r,i)=>`<li class="${r.id===st.uid?'me':''}"><span class="pos${i<3?' top'+i:''}">${i+1}</span>${avatarHTML(r.prof.av,36)}<span class="who"><b>${esc(r.prof.name)}${r.id===st.uid?' (you)':''}</b><span class="small muted">${esc(r.sub)}</span></span>${friendBtn(r.id)}<span class="val">${esc(fmt(r.v))}</span></li>`).join('')}</ol>` : `<p class="muted">${empty}</p>`}
-    <p class="small muted" style="margin:10px 0 0">Every finished round counts, including games against the computer. Chips from Riichi count as 1 per 1,000 points.</p>
+    <div class="row lbt" role="tablist">${LBT.map(([k,n])=>`<button class="tab" role="tab" data-lbt="${k}" aria-selected="${T===k}">${n}</button>`).join('')}</div>
+    ${T==='fame' ? `<div class="row lbf">${FAME.map(([k,n])=>`<button class="btn small" data-lbf="${k}" aria-pressed="${F===k}">${n}</button>`).join('')}</div>` : ''}
+    ${rows.length ? `<ol class="lbl">${rows.map((r,i)=>`<li class="${r.id===st.uid?'me':''}"><span class="pos${i<3?' top'+i:''}">${i+1}</span>${avatarHTML(r.prof.av,36)}<span class="who"><b>${esc(r.prof.name)}${r.id===st.uid?' (you)':''}${r.badge?` <i class="tier" style="--tc:${r.badge[1]}">${r.badge[0]}</i>`:''}</b><span class="small muted">${esc(r.sub)}</span></span>${friendBtn(r.id)}<span class="val">${esc(fmt(r.v))}</span></li>`).join('')}</ol>` : `<p class="muted">${empty}</p>`}
+    <p class="small muted" style="margin:10px 0 0">${help}</p>
   </section>`;
 }
 function profBind(on){
@@ -157,4 +271,5 @@ function profBind(on){
   on('#nm','change',()=>{ saveName(); saveProfile(); });
   on('[data-lbg]','click',e=>{ st.lb.game = e.currentTarget.dataset.lbg; saveName(); render(); });
   on('[data-lbt]','click',e=>{ st.lb.type = e.currentTarget.dataset.lbt; saveName(); render(); });
+  on('[data-lbf]','click',e=>{ st.lb.fame = e.currentTarget.dataset.lbf; saveName(); render(); });
 }
