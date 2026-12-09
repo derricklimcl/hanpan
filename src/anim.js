@@ -56,7 +56,8 @@ async function gsAnimAfter(a){
     const spot = Object.values(at).find(x => x.id !== id && month(x.id) === month(id));
     if (spot) return nudge(spot.r);
     if (mate && old[mate]) return nudge(old[mate]);
-    return now[id] || null;
+    if (now[id]) return now[id];
+    const hole = document.querySelector('.felt .slotcard'); return hole ? rectOf(hole) : null;
   };
   try {
     if (h != null){
