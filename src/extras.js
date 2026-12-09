@@ -306,6 +306,14 @@ function seatsPicker(){
   return `<div class="row" style="margin:0 0 10px;align-items:center"><span class="small muted">Seats</span>${opts.map(k=>`<button class="btn small" data-rseats="${k}" aria-pressed="${(r.seats||3)===k}" ${k<n?'disabled':''}>${k}</button>`).join('')}</div>`;
 }
 
+// Go-Stop jokers: off, or one per player (2 for 2 players, 3 for 3)
+st.jokerArt = ls('hp-jokerart') || 'moon';
+function jokerPicker(){
+  const r = st.room || {}; if (r.game !== 'gostop') return '';
+  const host = r.host === st.me.id; const n = (r.seats || 3);
+  const btn = (v, t) => `<button class="btn small" data-jk="${v}" aria-pressed="${!!r.jokers === v}" ${host?'':'disabled'}>${t}</button>`;
+  return `<div class="row" style="margin:0 0 10px;align-items:center"><span class="small muted">Jokers</span>${btn(false,'Off')}${btn(true,'On')}<span class="small muted">${r.jokers ? `One joker per player. A joker counts as 2 junk; play it to draw a card and go again.` : 'Standard 48-card deck.'}</span></div>`;
+}
 // ----- friends -----
 st.lb.scope = ls('hp-lbscope') || 'all';
 if (!Array.isArray(st.profile.fr)) st.profile.fr = [];
@@ -326,6 +334,7 @@ function extrasRender(){
 function extrasBind(on){
   on('#guidelobby','click',()=>{ saveName(); guideOpen(st.game); });
   on('[data-rseats]','click',e=>{ const k = +e.currentTarget.dataset.rseats; if (st.room) st.room.seats = k; render(); hostSet({ seats: k }); });
+  on('[data-jk]','click',e=>{ const v = e.currentTarget.dataset.jk === 'true'; if (st.room) st.room.jokers = v; render(); hostSet({ jokers: v }); });
   on('[data-timer]','click',e=>{ const n = +e.currentTarget.dataset.timer; if (st.room) st.room.timer = n; render(); hostSet({ timer: n }); });
   on('[data-lvl]','click',e=>{ const v = e.currentTarget.dataset.lvl; st.level = v; ls('hp-level', v); if (st.view==='wait' && st.room && st.room.host===st.me.id){ st.room.level = v; render(); hostSet({ level: v }); } else { saveName(); render(); } });
   on('[data-fr]','click',e=>{ e.stopPropagation(); sendReq(e.currentTarget.dataset.fr); });

@@ -5,11 +5,14 @@ const GS = (() => {
   const KINDS = ['grpp','arpp','grpp','arpp','arpp','arpp','arpp','gapp','arpp','arpp','gPpp','garP'];
   const RIB = {1:'hong',2:'hong',3:'hong',4:'cho',5:'cho',7:'cho',6:'cheong',9:'cheong',10:'cheong',12:'plain'};
   const GODORI = new Set([4, 12, 29]); // Feb, Apr, Aug animals (bird cards)
+  // jokers (bonus cards) are ids 48+: no month, worth 2 junk, captured the moment they appear
+  const isJ = id => id >= 48;
   const card = id => {
+    if (id >= 48) return { id, m: 13, k: 'J', rib: null, godori: false, rain: false, pv: 2 };
     const m = Math.floor(id / 4) + 1, k = KINDS[m - 1][id % 4];
     return { id, m, k, rib: k === 'r' ? RIB[m] : null, godori: GODORI.has(id), rain: id === 44, pv: k === 'P' ? 2 : k === 'p' ? 1 : 0 };
   };
-  const C = Array.from({ length: 48 }, (_, i) => card(i));
+  const C = Array.from({ length: 51 }, (_, i) => card(i));
   const month = id => C[id].m;
 
   function shuffle(a, rnd = Math.random) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
@@ -31,17 +34,21 @@ const GS = (() => {
     return { total: parts.reduce((s, p) => s + p[1], 0), parts, g: g.length, a: a.length, r: r.length, pi };
   }
 
-  function newRound(players, chips, round = 1, starter = 0, rnd = Math.random) {
+  function newRound(players, chips, round = 1, starter = 0, rnd = Math.random, opts = {}) {
+    const nj = Math.max(0, Math.min(3, opts.jokers || 0));
     const n = players.length;
     for (let tries = 0; tries < 50; tries++) {
-      const deck = shuffle([...Array(48).keys()], rnd);
+      const deck = shuffle([...Array(48 + nj).keys()], rnd);
       const hn = n === 2 ? 10 : 7, tn = n === 2 ? 8 : 6;
       const hands = players.map(() => deck.splice(0, hn).sort((a, b) => a - b));
       const table = deck.splice(0, tn);
+      const lead = [];
+      // a joker dealt face up goes to the player who leads, and the table gets another card
+      for (let k = 0; k < table.length; k++) while (isJ(table[k]) && deck.length) { lead.push(table[k]); table[k] = deck.shift(); }
       const cnt = {}; table.forEach(i => cnt[month(i)] = (cnt[month(i)] || 0) + 1);
       if (Object.values(cnt).some(v => v === 4)) continue; // redeal
       return {
-        game: 'gostop', n, players, hands, table, stock: deck, cap: players.map(() => []),
+        game: 'gostop', n, players, hands, table, stock: deck, cap: players.map((_, i) => i === starter ? lead.slice() : []), jokers: nj,
         turn: starter, starter, phase: 'play', pend: null, go: players.map(() => 0), goScore: players.map(() => 0),
         shake: players.map(() => 0), shaken: [], ppuk: [], log: ['Round ' + round + ' dealt. ' + players[starter].name + ' leads.'],
         round, chips: chips || players.map(() => 0), result: null, flash: null, seq: 0
@@ -54,7 +61,7 @@ const GS = (() => {
   const tm = (s, m) => s.table.filter(i => month(i) === m);
   const rm = (arr, ids) => ids.forEach(id => { const k = arr.indexOf(id); if (k >= 0) arr.splice(k, 1); });
   const nm = (s, p) => s.players[p].name;
-  const cname = id => MONTHS[C[id].m - 1] + ' ' + ({ g: 'bright', a: 'animal', r: 'ribbon', p: 'junk', P: 'double junk' })[C[id].k];
+  const cname = id => isJ(id) ? 'Joker' : MONTHS[C[id].m - 1] + ' ' + ({ g: 'bright', a: 'animal', r: 'ribbon', p: 'junk', P: 'double junk' })[C[id].k];
   function log(s, t) { s.log.push(t); if (s.log.length > 40) s.log.shift(); }
 
   function steal(s, p, why) {
@@ -79,6 +86,16 @@ const GS = (() => {
   function apply(s0, p, act) {
     const s = clone(s0); s.flash = null; s.seq = (s.seq || 0) + 1;
     if (s.turn !== p) throw new Error('Not your turn');
+    if (act.t === 'play' && s.phase === 'play' && isJ(act.id)) {
+      // a joker from the hand: keep it as junk, draw a card from the pile, and play again
+      const h = act.id; if (!s.hands[p].includes(h)) throw new Error('Card not in hand');
+      rm(s.hands[p], [h]); s.cap[p].push(h); s.last = { p, got: [h] };
+      let msg = nm(s, p) + ' plays a joker (2 junk)';
+      if (s.stock.length) { s.hands[p].push(s.stock.shift()); s.hands[p].sort((a, b) => a - b); msg += ', draws a card and plays again'; }
+      log(s, msg + '.'); s.flash = 'Joker!';
+      if (!s.hands[p].length) return nextTurn(s);
+      return s;
+    }
     if (act.t === 'play' && s.phase === 'play') {
       const h = act.id; if (!s.hands[p].includes(h)) throw new Error('Card not in hand');
       rm(s.hands[p], [h]);
@@ -115,6 +132,8 @@ const GS = (() => {
 
   function flip(s, p) {
     const pd = s.pend;
+    // a joker turned up from the pile is kept as junk, and the next card is flipped
+    while (s.stock.length && isJ(s.stock[0])) { const j = s.stock.shift(); s.cap[p].push(j); log(s, nm(s, p) + ' flips a joker (2 junk) and flips again.'); s.flash = 'Joker!'; }
     if (!s.stock.length) { pd.f = null; return finish(s, p); }
     const f = s.stock.shift(); pd.f = f; const F = month(f);
     log(s, nm(s, p) + ' flips ' + cname(f) + '.');
@@ -201,6 +220,7 @@ const GS = (() => {
     if (s.phase === 'choose') return { t: 'pick', id: s.pend.opts.slice().sort((a, b) => VAL(b) - VAL(a))[0] };
     let best = null, bv = -1e9;
     for (const id of s.hands[p]) {
+      if (isJ(id)) return { t: 'play', id };
       const ms = tm(s, month(id)); let v;
       if (ms.length) v = 10 + VAL(id) + Math.max(...ms.map(VAL)) + (ms.length === 3 ? 8 : 0);
       else v = -VAL(id) + (s.hands[p].filter(i => month(i) === month(id)).length > 1 ? 1 : 0);
@@ -210,6 +230,6 @@ const GS = (() => {
     return { t: 'play', id: best };
   }
 
-  return { C, MONTHS, month, score, newRound, apply, legal, bot, threshold, settle, cname };
+  return { C, MONTHS, isJ, month, score, newRound, apply, legal, bot, threshold, settle, cname };
 })();
 if (typeof module !== 'undefined') module.exports = GS;
