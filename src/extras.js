@@ -200,6 +200,17 @@ function timerPicker(){
    <p class="small muted" style="margin:6px 0 0">${t ? `If time runs out, ${r.game==='big2'?'the player passes (or the computer leads for them)':r.game==='mahjong'?'the player passes on claims, or the computer discards for them':'the computer plays that move for them'}.${note}` : 'No time limit on turns.'}</p>`;
 }
 
+// ----- levels -----
+st.level = ls('hp-level') === 'exp' ? 'exp' : 'beg';
+const LEVELS = [['beg','Beginner','Hints on: shows playable cards, hand names and warnings'],['exp','Expert','No hints: you spot the plays yourself']];
+function levelPicker(where){
+  const cur = where==='room' ? ((st.room||{}).level || 'beg') : st.level;
+  const host = where!=='room' || (st.room||{}).host === st.me.id;
+  if (!host){ const L = LEVELS.find(l=>l[0]===cur); return `<p class="small muted" style="margin:10px 0 0">Level: <b>${L[1]}</b> · ${L[2]}</p>`; }
+  return `<div class="row" style="margin-top:12px;align-items:center"><span class="small muted">Level</span>${LEVELS.map(([k,n])=>`<button class="btn small" data-lvl="${k}" aria-pressed="${cur===k}">${n}</button>`).join('')}</div>
+   <p class="small muted" style="margin:6px 0 0">${LEVELS.find(l=>l[0]===cur)[2]}.</p>`;
+}
+
 // ----- friends -----
 st.lb.scope = ls('hp-lbscope') || 'all';
 if (!Array.isArray(st.profile.fr)) st.profile.fr = [];
@@ -217,7 +228,8 @@ function extrasRender(){
 }
 function extrasBind(on){
   on('#guidelobby','click',()=>{ saveName(); guideOpen(st.game); });
-  on('[data-timer]','click',e=>{ hostSet({ timer: +e.currentTarget.dataset.timer }); });
+  on('[data-timer]','click',e=>{ const n = +e.currentTarget.dataset.timer; if (st.room) st.room.timer = n; render(); hostSet({ timer: n }); });
+  on('[data-lvl]','click',e=>{ const v = e.currentTarget.dataset.lvl; st.level = v; ls('hp-level', v); if (st.view==='wait' && st.room && st.room.host===st.me.id){ st.room.level = v; render(); hostSet({ level: v }); } else { saveName(); render(); } });
   on('[data-fr]','click',e=>{ e.stopPropagation(); toggleFriend(e.currentTarget.dataset.fr); });
   on('[data-lbs]','click',e=>{ st.lb.scope = e.currentTarget.dataset.lbs; ls('hp-lbscope', st.lb.scope); saveName(); render(); });
 }

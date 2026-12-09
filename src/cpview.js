@@ -31,16 +31,16 @@ function cpView(s){
     mine = `<div class="status" role="status">${over?'Showdown.':'Your hands are set. Waiting for '+waiting.filter(i=>i!==me).map(i=>esc(s.players[i].name)).join(', ')+'…'}</div>${cpRowsHTML(set)}`;
   } else if (d){
     const full = d.rows.front.length===3 && d.rows.middle.length===5 && d.rows.back.length===5;
-    const foul = full && CP.foul(d.rows.front, d.rows.middle, d.rows.back);
+    const foul = assist(s) && full && CP.foul(d.rows.front, d.rows.middle, d.rows.back);
     const n = d.sel.size;
     mine = `<div class="status" role="status">${d.pool.length ? (n ? `Tap a row to put ${n===1?'that card':'those '+n+' cards'} there.` : 'Tap cards, then tap a row. Back must be strongest, front weakest.') : foul ? 'Foul: back must beat middle, and middle must beat front.' : 'Looks good. Lock in your hands when ready.'}</div>
      <div class="cprows">${CPROWS.map(([k,lab,cap])=>{ const cs = d.rows[k]; const room = cap-cs.length;
-       return `<div class="cprow drop ${n&&room>=1?'can':''}" data-cprow="${k}" role="button" tabindex="0" aria-label="${lab} row, ${cs.length} of ${cap}"><span class="cplab">${lab} <b>${cs.length}/${cap}</b><i>${cs.length===cap?esc(CP.describe(cs)):''}</i></span>
+       return `<div class="cprow drop ${n&&room>=1?'can':''}" data-cprow="${k}" role="button" tabindex="0" aria-label="${lab} row, ${cs.length} of ${cap}"><span class="cplab">${lab} <b>${cs.length}/${cap}</b><i>${cs.length===cap&&assist(s)?esc(CP.describe(cs)):''}</i></span>
        <div class="cpcards">${cs.map(id=>cpCard(id,`data-cpback="${id}"`)).join('')}${Array.from({length:room},()=>'<span class="cpslot"></span>').join('')}</div></div>`; }).join('')}</div>
      <div class="cphand" aria-label="Your unplaced cards">${d.pool.map(id=>cpCard(id,`data-cpc="${id}" aria-pressed="${d.sel.has(id)}"`)).join('') || '<span class="muted small">All 13 cards placed.</span>'}</div>
      <div class="row" style="margin-top:12px">
        <button class="btn pri" id="cpgo" ${full&&!foul?'':'disabled'}>Lock in hands</button>
-       <button class="btn" id="cpauto">Auto arrange</button>
+       ${assist(s)?'<button class="btn" id="cpauto">Auto arrange</button>':''}
        <button class="btn" id="cpclear" ${d.pool.length<13?'':'disabled'}>Clear rows</button>
        <button class="btn" id="b2sort">Sort by ${st.sortBy==='rank'?'suit':'rank'}</button>
      </div>

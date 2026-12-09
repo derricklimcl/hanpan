@@ -40,6 +40,7 @@ input{min-height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--l
 .fan .card{position:absolute;left:50%;bottom:10px;--cw:110px;transform-origin:50% 120%;box-shadow:0 10px 24px rgba(0,0,0,.45)}
 .games{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-top:8px}
 .game{padding:14px;border-radius:12px;border:2px solid var(--line);background:rgba(0,0,0,.2);text-align:left;color:var(--ink);cursor:pointer}
+.btn[aria-pressed=true]{border-color:var(--gold);background:rgba(226,176,74,.2);color:#fff;box-shadow:inset 0 0 0 1px var(--gold)}
 .game[aria-pressed=true]{border-color:var(--gold);background:rgba(226,176,74,.12)}.game:disabled{cursor:default;opacity:.6}
 .game b{display:block;font-size:17px}.tag{display:inline-block;font-size:13px;padding:1px 8px;border-radius:99px;background:rgba(255,255,255,.12);margin-top:4px}
 .code{font-family:"Gowun Batang",serif;font-size:clamp(44px,9vw,72px);letter-spacing:.12em;color:var(--gold)}
@@ -1869,6 +1870,17 @@ function timerPicker(){
    <p class="small muted" style="margin:6px 0 0">${t ? `If time runs out, ${r.game==='big2'?'the player passes (or the computer leads for them)':r.game==='mahjong'?'the player passes on claims, or the computer discards for them':'the computer plays that move for them'}.${note}` : 'No time limit on turns.'}</p>`;
 }
 
+// ----- levels -----
+st.level = ls('hp-level') === 'exp' ? 'exp' : 'beg';
+const LEVELS = [['beg','Beginner','Hints on: shows playable cards, hand names and warnings'],['exp','Expert','No hints: you spot the plays yourself']];
+function levelPicker(where){
+  const cur = where==='room' ? ((st.room||{}).level || 'beg') : st.level;
+  const host = where!=='room' || (st.room||{}).host === st.me.id;
+  if (!host){ const L = LEVELS.find(l=>l[0]===cur); return `<p class="small muted" style="margin:10px 0 0">Level: <b>${L[1]}</b> · ${L[2]}</p>`; }
+  return `<div class="row" style="margin-top:12px;align-items:center"><span class="small muted">Level</span>${LEVELS.map(([k,n])=>`<button class="btn small" data-lvl="${k}" aria-pressed="${cur===k}">${n}</button>`).join('')}</div>
+   <p class="small muted" style="margin:6px 0 0">${LEVELS.find(l=>l[0]===cur)[2]}.</p>`;
+}
+
 // ----- friends -----
 st.lb.scope = ls('hp-lbscope') || 'all';
 if (!Array.isArray(st.profile.fr)) st.profile.fr = [];
@@ -1886,7 +1898,8 @@ function extrasRender(){
 }
 function extrasBind(on){
   on('#guidelobby','click',()=>{ saveName(); guideOpen(st.game); });
-  on('[data-timer]','click',e=>{ hostSet({ timer: +e.currentTarget.dataset.timer }); });
+  on('[data-timer]','click',e=>{ const n = +e.currentTarget.dataset.timer; if (st.room) st.room.timer = n; render(); hostSet({ timer: n }); });
+  on('[data-lvl]','click',e=>{ const v = e.currentTarget.dataset.lvl; st.level = v; ls('hp-level', v); if (st.view==='wait' && st.room && st.room.host===st.me.id){ st.room.level = v; render(); hostSet({ level: v }); } else { saveName(); render(); } });
   on('[data-fr]','click',e=>{ e.stopPropagation(); toggleFriend(e.currentTarget.dataset.fr); });
   on('[data-lbs]','click',e=>{ st.lb.scope = e.currentTarget.dataset.lbs; ls('hp-lbscope', st.lb.scope); saveName(); render(); });
 }
@@ -1996,6 +2009,7 @@ const guideGame = () => st.view==='game' ? (gs()?.game || st.game) : st.view==='
 // current game state (online room or local practice)
 const gs = () => st.online ? st.room?.st : st.local;
 const myIdx = () => { const s = gs(); return s ? s.players.findIndex(p => p.id === st.me.id) : -1; };
+const assist = s => !s || s.level !== 'exp';
 const isHost = () => !st.online || st.room?.host === st.me.id;
 
 function render(){
@@ -2026,6 +2040,7 @@ function lobbyView(){
       ${SEATS[st.game]?`<div class="row" style="margin-top:14px">
         <span class="small muted">Players</span>${SEATS[st.game].map(n=>`<button class="btn" data-seats="${n}" aria-pressed="${st.seats===n}">${st.seats===n?'● ':''}${n}</button>`).join('')}
       </div>`:''}
+      ${levelPicker('lobby')}
       <div class="row" style="margin-top:14px">
         <button class="btn pri" id="create" ${st.db?'':'disabled'}>Create a room</button>
         <button class="btn gold" id="practice">Play vs computer</button>
@@ -2066,7 +2081,7 @@ function waitView(){
   const host = r.host === st.me.id; const max = r.seats || 3;
   return `<div class="wrap">
    <div class="top"><h2>Room for ${gname(r.game)}${r.game==='mahjong'?' · '+esc(MJ.VARIANTS[r.variant]?.name||''):''}</h2><button class="btn" id="leave">Leave room</button></div>
-   <div class="hero">
+   <div class="hero" style="align-items:start">
     <div class="panel">
       <p class="small muted" style="margin:0">Room code</p>
       <div class="code">${esc(st.code)}</div>
@@ -2078,6 +2093,7 @@ function waitView(){
       <ul class="plist">${ps.map(p=>`<li><span class="nmav">${pAv(p)}${esc(p.name)}${p.id===st.me.id?' (you)':''}${p.id===r.host?' · host':''}</span><span class="muted small">${p.bot?'computer':(p.uid&&p.id!==st.me.id?friendBtn(p.uid)+' ':'')+'ready'}</span></li>`).join('')}
       ${Array.from({length:Math.max(0,max-ps.length)},()=>'<li class="muted"><span>Waiting for a player…</span></li>').join('')}</ul>
       ${host?`<div class="row"><button class="btn" id="addbot" ${ps.length>=max?'disabled':''}>Add computer player</button><button class="btn pri" id="start" ${ps.length<2?'disabled':''}>Start game</button></div>${(r.game==='big2'||r.game==='mahjong')&&ps.length<4?'<p class="small muted">Empty seats are filled by the computer when you start.</p>':''}`:'<p class="muted">Waiting for the host to start…</p>'}
+      ${levelPicker('room')}
       ${timerPicker()}
       <div id="chatslot"></div>
       <p class="err" role="alert">${esc(st.err)}</p>
@@ -2106,7 +2122,7 @@ function tableView(){
   const fresh = id => (s.last && s.last.got || []).includes(id) || !st.seen.has(id);
   let status;
   if (s.phase === 'over') status = s.result.draw ? 'Draw — nobody stopped.' : `${esc(s.players[s.result.winner].name)} wins the round.`;
-  else if (s.turn === me) status = s.phase === 'play' ? 'Your turn — play a card. Gold outline means it captures.' : s.phase === 'choose' ? 'Pick which card to capture.' : 'You scored! Go or Stop?';
+  else if (s.turn === me) status = s.phase === 'play' ? (assist(s) ? 'Your turn — play a card. Gold outline means it captures.' : 'Your turn — play a card.') : s.phase === 'choose' ? 'Pick which card to capture.' : 'You scored! Go or Stop?';
   else status = `${esc(turnName)} is thinking…`;
   const sc = me>=0 ? GS.score(s.cap[me]) : null;
   const opp = i => { const o = GS.score(s.cap[i]); return `<div class="seat ${s.turn===i&&s.phase!=='over'?'on':''}"><h3><span class="nmav">${pAv(s.players[i])}${esc(s.players[i].name)}${s.players[i].bot?' <span class="small muted">(computer)</span>':''}</span><span class="chips">${o.total} pts</span></h3>
@@ -2124,7 +2140,7 @@ function tableView(){
    <div class="me">
      <div>
        <div class="status" role="status">${status}</div>
-       ${me>=0?`<div class="hand ${s.turn===me&&s.phase!=='over'?'on':''}" aria-label="Your hand">${s.hands[me].map(id=>myTurn?cardHTML(id,{btn:true,cls:tableMonths.has(GS.month(id))?'match':''}):cardHTML(id)).join('') || '<span class="muted">No cards left</span>'}</div>
+       ${me>=0?`<div class="hand ${s.turn===me&&s.phase!=='over'?'on':''}" aria-label="Your hand">${s.hands[me].map(id=>myTurn?cardHTML(id,{btn:true,cls:assist(s)&&tableMonths.has(GS.month(id))?'match':''}):cardHTML(id)).join('') || '<span class="muted">No cards left</span>'}</div>
        <h3 style="margin-top:14px;font-size:18px">Your captures</h3>${groupPiles(s.cap[me])}`:''}
      </div>
      <div class="panel">
@@ -2178,12 +2194,12 @@ function big2View(s){
        <div class="status" role="status">${status}</div>
        ${me>=0?`<div class="hand b2 ${myTurn?'on':''}" aria-label="Your hand">${hand.map(id=>pcardHTML(id,{btn:true,sel:st.sel.has(id)})).join('') || '<span class="muted">No cards left</span>'}</div>
        <div class="row" style="margin-top:12px">
-         <button class="btn pri" id="b2play" ${myTurn && !err ? '' : 'disabled'}>Play${cb?' '+B2.comboName(cb):''}</button>
+         <button class="btn pri" id="b2play" ${myTurn && (assist(s) ? !err : ids.length) ? '' : 'disabled'}>Play${cb&&assist(s)?' '+B2.comboName(cb):''}</button>
          <button class="btn" id="b2pass" ${myTurn && s.cur ? '' : 'disabled'}>Pass</button>
          <button class="btn" id="b2clear" ${ids.length?'':'disabled'}>Clear</button>
          <button class="btn" id="b2sort">Sort by ${st.sortBy==='rank'?'suit':'rank'}</button>
        </div>
-       <p class="small muted" style="min-height:1.5em">${myTurn && ids.length && err ? esc(err) : 'Tap cards to select them.'}</p>`:''}
+       <p class="small muted" style="min-height:1.5em">${st.b2err ? esc(st.b2err) : assist(s) && myTurn && ids.length && err ? esc(err) : 'Tap cards to select them.'}</p>`:''}
      </div>
      <div class="panel">
        ${me>=0?`<h3 style="font-size:18px">You: ${s.hands[me].length} cards <span class="small muted">· chips ${s.chips[me]>0?'+':''}${s.chips[me]}</span></h3>`:''}
@@ -2285,7 +2301,7 @@ function mjView(s){
   const handTiles = myHand.filter(id=>id!==drawn);
   const canTap = me>=0 && s.turn===me && s.phase==='discard';
   const tt = id => tileHTML(id,{btn:canTap, sel:st.mjSel===id, cls:(so&&so.forced!=null&&id!==so.forced)?'dim':''});
-  const waitsNow = me>=0 && s.phase!=='over' && !(s.turn===me&&s.phase==='discard') ? MJ.waits(s, me) : [];
+  const waitsNow = assist(s) && me>=0 && s.phase!=='over' && !(s.turn===me&&s.phase==='discard') ? MJ.waits(s, me) : [];
   const botBtns = st.online && isHost() && s.phase!=='over' ? [1,2,3].map(rel).filter(i=>!s.players[i].bot).map(i=>`<button class="btn small" data-botify="${i}" style="min-height:32px">Let computer play for ${esc(s.players[i].name)}</button>`).join('') : '';
   return `<div class="wrap mj">
    <div class="top"><h2>${V.name} mahjong${st.online?` · room <span style="color:var(--gold)">${esc(st.code)}</span>`:' · practice'}</h2><span class="small muted" style="flex-basis:100%;order:3">${MJ.WINDS[s.roundWind]} round · hand ${s.round}${me>=0?' · you sit '+MJ.WINDS[MJ.seatWind(s,me)]:''}</span>
@@ -2357,7 +2373,7 @@ function rkView(s){
      <div class="rkbacks">${s.hands[i].map(()=>'<i></i>').join('')}</div>
      ${st.online && isHost() && !s.players[i].bot && s.phase!=='over' ? `<button class="btn small" data-botify="${i}" style="min-height:32px;margin-top:6px">Let computer play for them</button>`:''}</div>`;
   const setBox = (set, i) => { const an = RK.analyze(set); const shown = an ? an.order : set;
-    return `<div class="rkset ${an?'':'bad'}">${shown.map(id=>rkTile(id,{btn:!!d && (s.opened[me] || d.played.includes(id)), sel:sel.has(id)})).join('')}${d&&sel.size?`<button class="rkdrop" data-rkdrop="${i}" aria-label="Move selected tiles here">+</button>`:''}</div>`; };
+    return `<div class="rkset ${an||!assist(s)?'':'bad'}">${shown.map(id=>rkTile(id,{btn:!!d && (s.opened[me] || d.played.includes(id)), sel:sel.has(id)})).join('')}${d&&sel.size?`<button class="rkdrop" data-rkdrop="${i}" aria-label="Move selected tiles here">+</button>`:''}</div>`; };
   let status;
   if (s.phase==='over') status = `${esc(s.players[s.result.winner].name)} wins the round.`;
   else if (myTurn) status = !s.opened[me] ? 'Your turn. Make a first meld worth 30+ from your rack, or draw.' : 'Your turn. Select tiles, then tap + on a set or New set. Press Done when every set is valid.';
@@ -2370,12 +2386,12 @@ function rkView(s){
    <div class="status" role="status">${status}</div>
    ${me>=0?`<div class="rack ${myTurn?'on':''}" aria-label="Your rack">${rack.map(id=>rkTile(id,{btn:!!d, sel:sel.has(id)})).join('') || '<span class="muted">Empty</span>'}</div>
    ${d?`<div class="row" style="margin-top:12px">
-     <button class="btn pri" id="rkdone" ${d.played.length && !err ? '' : 'disabled'}>Done</button>
+     <button class="btn pri" id="rkdone" ${d.played.length && (!err || !assist(s)) ? '' : 'disabled'}>Done</button>
      <button class="btn gold" id="rkdraw">${s.pool.length?'Draw a tile':'Pass'}</button>
      <button class="btn" id="rkback" ${d.sel.some(x=>d.played.includes(x))?'':'disabled'}>Back to rack</button>
      <button class="btn" id="rkreset" ${d.played.length||d.table.length!==s.table.length?'':'disabled'}>Undo all</button>
      <button class="btn" id="rksort">Sort by ${st.rkSort==='num'?'colour':'number'}</button></div>
-     <p class="small ${err?'err':'muted'}" style="min-height:1.5em">${err?esc(err):d.played.length?'Looks good. Press Done.':''}</p>`:`<div class="row" style="margin-top:12px"><button class="btn" id="rksort">Sort by ${st.rkSort==='num'?'colour':'number'}</button></div>`}`:''}
+     <p class="small ${(assist(s)&&err)||st.rkErr?'err':'muted'}" style="min-height:1.5em">${st.rkErr ? esc(st.rkErr) : !assist(s) ? '' : err?esc(err):d.played.length?'Looks good. Press Done.':''}</p>`:`<div class="row" style="margin-top:12px"><button class="btn" id="rksort">Sort by ${st.rkSort==='num'?'colour':'number'}</button></div>`}`:''}
    <details class="panel" style="margin-top:16px"><summary style="cursor:pointer;font-weight:800;min-height:28px">Table talk</summary><ol class="log" id="log">${s.log.map(l=>`<li>${esc(l)}</li>`).join('')}</ol></details>
    ${rkRules()}
   </div>${s.phase==='over'?rkOver(s):''}`;
@@ -2401,12 +2417,12 @@ function rkMove(target){
   d.sel = []; render();
 }
 function rkBind(on){
-  on('[data-rk]','click',e=>{ const d = st.rk; if (!d) return; const id=+e.currentTarget.dataset.rk; const i=d.sel.indexOf(id); if (i>=0) d.sel.splice(i,1); else d.sel.push(id); render(); });
-  on('[data-rkdrop]','click',e=>rkMove(e.currentTarget.dataset.rkdrop));
+  on('[data-rk]','click',e=>{ st.rkErr=''; const d = st.rk; if (!d) return; const id=+e.currentTarget.dataset.rk; const i=d.sel.indexOf(id); if (i>=0) d.sel.splice(i,1); else d.sel.push(id); render(); });
+  on('[data-rkdrop]','click',e=>{ st.rkErr=''; }); on('[data-rkdrop]','click',e=>rkMove(e.currentTarget.dataset.rkdrop));
   on('#rkback','click',()=>{ const d=st.rk; const back=d.sel.filter(x=>d.played.includes(x)); d.table=d.table.map(set=>set.filter(x=>!back.includes(x))).filter(set=>set.length); d.played=d.played.filter(x=>!back.includes(x)); d.rack.push(...back); d.sel=[]; render(); });
   on('#rkreset','click',()=>{ st.rk=null; render(); });
   on('#rksort','click',()=>{ st.rkSort = st.rkSort==='num'?'col':'num'; render(); });
-  on('#rkdone','click',()=>{ const d=st.rk; act({t:'commit', table:d.table, played:d.played}); });
+  on('#rkdone','click',()=>{ const d=st.rk; const s0=gs(); const e0=RK.check(s0, myIdx(), d.table, d.played); if (e0){ st.rkErr = assist(s0) ? e0 : 'Not every set is valid yet, or your first meld is under 30.'; return render(); } st.rkErr=''; act({t:'commit', table:d.table, played:d.played}); });
   on('#rkdraw','click',()=>{ st.rk=null; act({t:'draw'}); });
 }
 
@@ -2443,16 +2459,16 @@ function cpView(s){
     mine = `<div class="status" role="status">${over?'Showdown.':'Your hands are set. Waiting for '+waiting.filter(i=>i!==me).map(i=>esc(s.players[i].name)).join(', ')+'…'}</div>${cpRowsHTML(set)}`;
   } else if (d){
     const full = d.rows.front.length===3 && d.rows.middle.length===5 && d.rows.back.length===5;
-    const foul = full && CP.foul(d.rows.front, d.rows.middle, d.rows.back);
+    const foul = assist(s) && full && CP.foul(d.rows.front, d.rows.middle, d.rows.back);
     const n = d.sel.size;
     mine = `<div class="status" role="status">${d.pool.length ? (n ? `Tap a row to put ${n===1?'that card':'those '+n+' cards'} there.` : 'Tap cards, then tap a row. Back must be strongest, front weakest.') : foul ? 'Foul: back must beat middle, and middle must beat front.' : 'Looks good. Lock in your hands when ready.'}</div>
      <div class="cprows">${CPROWS.map(([k,lab,cap])=>{ const cs = d.rows[k]; const room = cap-cs.length;
-       return `<div class="cprow drop ${n&&room>=1?'can':''}" data-cprow="${k}" role="button" tabindex="0" aria-label="${lab} row, ${cs.length} of ${cap}"><span class="cplab">${lab} <b>${cs.length}/${cap}</b><i>${cs.length===cap?esc(CP.describe(cs)):''}</i></span>
+       return `<div class="cprow drop ${n&&room>=1?'can':''}" data-cprow="${k}" role="button" tabindex="0" aria-label="${lab} row, ${cs.length} of ${cap}"><span class="cplab">${lab} <b>${cs.length}/${cap}</b><i>${cs.length===cap&&assist(s)?esc(CP.describe(cs)):''}</i></span>
        <div class="cpcards">${cs.map(id=>cpCard(id,`data-cpback="${id}"`)).join('')}${Array.from({length:room},()=>'<span class="cpslot"></span>').join('')}</div></div>`; }).join('')}</div>
      <div class="cphand" aria-label="Your unplaced cards">${d.pool.map(id=>cpCard(id,`data-cpc="${id}" aria-pressed="${d.sel.has(id)}"`)).join('') || '<span class="muted small">All 13 cards placed.</span>'}</div>
      <div class="row" style="margin-top:12px">
        <button class="btn pri" id="cpgo" ${full&&!foul?'':'disabled'}>Lock in hands</button>
-       <button class="btn" id="cpauto">Auto arrange</button>
+       ${assist(s)?'<button class="btn" id="cpauto">Auto arrange</button>':''}
        <button class="btn" id="cpclear" ${d.pool.length<13?'':'disabled'}>Clear rows</button>
        <button class="btn" id="b2sort">Sort by ${st.sortBy==='rank'?'suit':'rank'}</button>
      </div>
@@ -2587,14 +2603,14 @@ function afterState(){
 function startPractice(){
   saveName(); const n = SEATS[st.game] ? Math.min(st.seats, Math.max(...SEATS[st.game])) : 4; const bots = ['Mina','Joon','Sora'];
   const players = [meP(), ...bots.slice(0,n-1).map((b,i)=>({id:'bot'+i,name:b,bot:true}))];
-  st.online=false; st.sel=new Set(); st.local = st.game==='mahjong' ? MJ.newRound(players, null, 1, 0, st.mjv) : ENG[st.game].newRound(players, null, 1, 0); st.local.rid = rid(10); st.mjSel=null; st.view='game'; st.lastSeq=-1; st.seen=new Set(); afterState();
+  st.online=false; st.sel=new Set(); st.local = st.game==='mahjong' ? MJ.newRound(players, null, 1, 0, st.mjv) : ENG[st.game].newRound(players, null, 1, 0); st.local.rid = rid(10); st.local.level = st.level; st.local.timer = st.ptimer || 0; st.mjSel=null; st.view='game'; st.lastSeq=-1; st.seen=new Set(); afterState();
 }
 function saveName(){ const v = ($('#nm')?.value||'').trim().slice(0,16); if (v){ st.me.name=v; ls('hp-name', v); saveProfile(); } }
 const CODECH = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 async function createRoom(){
   saveName(); if (!st.me.name){ st.err='Type your name first.'; return render(); }
   let code; for (let i=0;i<6;i++){ code = Array.from({length:4},()=>CODECH[Math.floor(Math.random()*CODECH.length)]).join(''); const s = await st.db.doc('rooms/'+code).get(); if (!s.exists || Date.now()-(s.data().ts||0) > 864e5) break; }
-  const room = { code, game:st.game, variant:st.mjv, host:st.me.id, seats:SEATS[st.game]?st.seats:4, players:[meP()], status:'wait', st:null, ts:Date.now() };
+  const room = { code, game:st.game, variant:st.mjv, level:st.level, host:st.me.id, seats:SEATS[st.game]?st.seats:4, players:[meP()], status:'wait', st:null, ts:Date.now() };
   try { await st.db.doc('rooms/'+code).set(room); } catch(e){ st.err = e?.code==='invalid_argument' ? 'Your access to this page is view-only. The owner needs to make you a Contributor or Editor.' : 'Could not create the room. Try again.'; return render(); }
   enterRoom(code);
 }
@@ -2654,15 +2670,15 @@ function bind(){
   on('#addbot','click',()=>{ const ps=[...st.room.players]; const names=['Mina','Joon','Sora']; const nm = names.find(n=>!ps.some(p=>p.name===n))||'Bot'; ps.push({id:'bot'+rid(5),name:nm,bot:true}); hostSet({players:ps}); });
   on('#start','click',()=>{ const ps = [...st.room.players]; const g = st.room.game||'gostop'; const names=['Mina','Joon','Sora','Hana'];
     if (g==='big2'||g==='mahjong') while (ps.length<4){ const nm = names.find(n=>!ps.some(p=>p.name===n))||'Bot'; ps.push({id:'bot'+rid(5),name:nm,bot:true}); }
-    const ns = g==='mahjong' ? MJ.newRound(ps, null, 1, Math.floor(Math.random()*4), st.room.variant||'my') : ENG[g].newRound(ps, null, 1, Math.floor(Math.random()*ps.length)); ns.rid = rid(10); ns.timer = st.room.timer || 0;
+    const ns = g==='mahjong' ? MJ.newRound(ps, null, 1, Math.floor(Math.random()*4), st.room.variant||'my') : ENG[g].newRound(ps, null, 1, Math.floor(Math.random()*ps.length)); ns.rid = rid(10); ns.timer = st.room.timer || 0; ns.level = st.room.level || 'beg';
     hostSet({status:'play', players:ps, st: ns}); });
-  on('#next','click',()=>{ const s = gs(); const starter = s.result && !s.result.draw ? s.result.winner : s.starter; const E = ENG[s.game]; const s2 = E.nextRound ? E.nextRound(s) : E.newRound(s.players, s.chips, s.round+1, starter); st.sel=new Set(); st.mjSel=null; s2.rid = rid(10); s2.timer = s.timer || 0; s2.seq = (s.seq||0)+1; st.seen=new Set(); commit(s2); });
+  on('#next','click',()=>{ const s = gs(); const starter = s.result && !s.result.draw ? s.result.winner : s.starter; const E = ENG[s.game]; const s2 = E.nextRound ? E.nextRound(s) : E.newRound(s.players, s.chips, s.round+1, starter); st.sel=new Set(); st.mjSel=null; s2.rid = rid(10); s2.timer = s.timer || 0; s2.level = s.level || 'beg'; s2.seq = (s.seq||0)+1; st.seen=new Set(); commit(s2); });
   on('[data-botify]','click',e=>{ const i=+e.currentTarget.dataset.botify; const s = JSON.parse(JSON.stringify(gs())); s.players[i].bot=true; s.players[i].name += ' (auto)'; s.seq++; const ps = st.room.players.map(p=>p.id===s.players[i].id?{...p,bot:true}:p); hostSet({players:ps, st:s}); });
   on('.hand button.card','click',e=>act({t:'play', id:+e.currentTarget.dataset.id}));
   on('.modal button.card','click',e=>act({t:'pick', id:+e.currentTarget.dataset.id}));
   on('[data-act]','click',e=>act({t:e.currentTarget.dataset.act}));
-  on('[data-pid]','click',e=>{ const id=+e.currentTarget.dataset.pid; st.sel.has(id)?st.sel.delete(id):st.sel.add(id); render(); });
-  on('#b2play','click',async ()=>{ const ids=[...st.sel]; st.sel=new Set(); await act({t:'play', ids}); });
+  on('[data-pid]','click',e=>{ st.b2err=''; const id=+e.currentTarget.dataset.pid; st.sel.has(id)?st.sel.delete(id):st.sel.add(id); render(); });
+  on('#b2play','click',async ()=>{ const ids=[...st.sel]; const s0=gs(); const e0=B2.check(s0, myIdx(), ids); if (e0){ st.b2err = assist(s0) ? e0 : 'That play isn\'t allowed.'; return render(); } st.b2err=''; st.sel=new Set(); await act({t:'play', ids}); });
   on('#b2pass','click',()=>{ st.sel=new Set(); act({t:'pass'}); });
   on('#b2clear','click',()=>{ st.sel=new Set(); render(); });
   on('[data-mjv]','click',e=>{ st.mjv=e.currentTarget.dataset.mjv; saveName(); render(); });

@@ -80,7 +80,7 @@ function mjView(s){
   const handTiles = myHand.filter(id=>id!==drawn);
   const canTap = me>=0 && s.turn===me && s.phase==='discard';
   const tt = id => tileHTML(id,{btn:canTap, sel:st.mjSel===id, cls:(so&&so.forced!=null&&id!==so.forced)?'dim':''});
-  const waitsNow = me>=0 && s.phase!=='over' && !(s.turn===me&&s.phase==='discard') ? MJ.waits(s, me) : [];
+  const waitsNow = assist(s) && me>=0 && s.phase!=='over' && !(s.turn===me&&s.phase==='discard') ? MJ.waits(s, me) : [];
   const botBtns = st.online && isHost() && s.phase!=='over' ? [1,2,3].map(rel).filter(i=>!s.players[i].bot).map(i=>`<button class="btn small" data-botify="${i}" style="min-height:32px">Let computer play for ${esc(s.players[i].name)}</button>`).join('') : '';
   return `<div class="wrap mj">
    <div class="top"><h2>${V.name} mahjong${st.online?` · room <span style="color:var(--gold)">${esc(st.code)}</span>`:' · practice'}</h2><span class="small muted" style="flex-basis:100%;order:3">${MJ.WINDS[s.roundWind]} round · hand ${s.round}${me>=0?' · you sit '+MJ.WINDS[MJ.seatWind(s,me)]:''}</span>

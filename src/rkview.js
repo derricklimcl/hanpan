@@ -34,7 +34,7 @@ function rkView(s){
      <div class="rkbacks">${s.hands[i].map(()=>'<i></i>').join('')}</div>
      ${st.online && isHost() && !s.players[i].bot && s.phase!=='over' ? `<button class="btn small" data-botify="${i}" style="min-height:32px;margin-top:6px">Let computer play for them</button>`:''}</div>`;
   const setBox = (set, i) => { const an = RK.analyze(set); const shown = an ? an.order : set;
-    return `<div class="rkset ${an?'':'bad'}">${shown.map(id=>rkTile(id,{btn:!!d && (s.opened[me] || d.played.includes(id)), sel:sel.has(id)})).join('')}${d&&sel.size?`<button class="rkdrop" data-rkdrop="${i}" aria-label="Move selected tiles here">+</button>`:''}</div>`; };
+    return `<div class="rkset ${an||!assist(s)?'':'bad'}">${shown.map(id=>rkTile(id,{btn:!!d && (s.opened[me] || d.played.includes(id)), sel:sel.has(id)})).join('')}${d&&sel.size?`<button class="rkdrop" data-rkdrop="${i}" aria-label="Move selected tiles here">+</button>`:''}</div>`; };
   let status;
   if (s.phase==='over') status = `${esc(s.players[s.result.winner].name)} wins the round.`;
   else if (myTurn) status = !s.opened[me] ? 'Your turn. Make a first meld worth 30+ from your rack, or draw.' : 'Your turn. Select tiles, then tap + on a set or New set. Press Done when every set is valid.';
@@ -47,12 +47,12 @@ function rkView(s){
    <div class="status" role="status">${status}</div>
    ${me>=0?`<div class="rack ${myTurn?'on':''}" aria-label="Your rack">${rack.map(id=>rkTile(id,{btn:!!d, sel:sel.has(id)})).join('') || '<span class="muted">Empty</span>'}</div>
    ${d?`<div class="row" style="margin-top:12px">
-     <button class="btn pri" id="rkdone" ${d.played.length && !err ? '' : 'disabled'}>Done</button>
+     <button class="btn pri" id="rkdone" ${d.played.length && (!err || !assist(s)) ? '' : 'disabled'}>Done</button>
      <button class="btn gold" id="rkdraw">${s.pool.length?'Draw a tile':'Pass'}</button>
      <button class="btn" id="rkback" ${d.sel.some(x=>d.played.includes(x))?'':'disabled'}>Back to rack</button>
      <button class="btn" id="rkreset" ${d.played.length||d.table.length!==s.table.length?'':'disabled'}>Undo all</button>
      <button class="btn" id="rksort">Sort by ${st.rkSort==='num'?'colour':'number'}</button></div>
-     <p class="small ${err?'err':'muted'}" style="min-height:1.5em">${err?esc(err):d.played.length?'Looks good. Press Done.':''}</p>`:`<div class="row" style="margin-top:12px"><button class="btn" id="rksort">Sort by ${st.rkSort==='num'?'colour':'number'}</button></div>`}`:''}
+     <p class="small ${(assist(s)&&err)||st.rkErr?'err':'muted'}" style="min-height:1.5em">${st.rkErr ? esc(st.rkErr) : !assist(s) ? '' : err?esc(err):d.played.length?'Looks good. Press Done.':''}</p>`:`<div class="row" style="margin-top:12px"><button class="btn" id="rksort">Sort by ${st.rkSort==='num'?'colour':'number'}</button></div>`}`:''}
    <details class="panel" style="margin-top:16px"><summary style="cursor:pointer;font-weight:800;min-height:28px">Table talk</summary><ol class="log" id="log">${s.log.map(l=>`<li>${esc(l)}</li>`).join('')}</ol></details>
    ${rkRules()}
   </div>${s.phase==='over'?rkOver(s):''}`;
@@ -78,11 +78,11 @@ function rkMove(target){
   d.sel = []; render();
 }
 function rkBind(on){
-  on('[data-rk]','click',e=>{ const d = st.rk; if (!d) return; const id=+e.currentTarget.dataset.rk; const i=d.sel.indexOf(id); if (i>=0) d.sel.splice(i,1); else d.sel.push(id); render(); });
-  on('[data-rkdrop]','click',e=>rkMove(e.currentTarget.dataset.rkdrop));
+  on('[data-rk]','click',e=>{ st.rkErr=''; const d = st.rk; if (!d) return; const id=+e.currentTarget.dataset.rk; const i=d.sel.indexOf(id); if (i>=0) d.sel.splice(i,1); else d.sel.push(id); render(); });
+  on('[data-rkdrop]','click',e=>{ st.rkErr=''; }); on('[data-rkdrop]','click',e=>rkMove(e.currentTarget.dataset.rkdrop));
   on('#rkback','click',()=>{ const d=st.rk; const back=d.sel.filter(x=>d.played.includes(x)); d.table=d.table.map(set=>set.filter(x=>!back.includes(x))).filter(set=>set.length); d.played=d.played.filter(x=>!back.includes(x)); d.rack.push(...back); d.sel=[]; render(); });
   on('#rkreset','click',()=>{ st.rk=null; render(); });
   on('#rksort','click',()=>{ st.rkSort = st.rkSort==='num'?'col':'num'; render(); });
-  on('#rkdone','click',()=>{ const d=st.rk; act({t:'commit', table:d.table, played:d.played}); });
+  on('#rkdone','click',()=>{ const d=st.rk; const s0=gs(); const e0=RK.check(s0, myIdx(), d.table, d.played); if (e0){ st.rkErr = assist(s0) ? e0 : 'Not every set is valid yet, or your first meld is under 30.'; return render(); } st.rkErr=''; act({t:'commit', table:d.table, played:d.played}); });
   on('#rkdraw','click',()=>{ st.rk=null; act({t:'draw'}); });
 }
