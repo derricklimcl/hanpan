@@ -307,7 +307,7 @@ function seatsPicker(){
 }
 
 // Go-Stop jokers: off, or one per player (2 for 2 players, 3 for 3)
-st.jokerArt = ls('hp-jokerart') || 'moon';
+st.jokerArt = 'fan';
 function jokerPicker(){
   const r = st.room || {}; if (r.game !== 'gostop') return '';
   const host = r.host === st.me.id; const n = (r.seats || 3);
