@@ -1,0 +1,40 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function ok(max) {
+      return request.resource.data.keys().hasOnly(['j', 't'])
+        && request.resource.data.j is string
+        && request.resource.data.j.size() < max;
+    }
+
+    // game rooms: anyone signed in can create, join and play
+    match /rooms/{code} {
+      allow read: if signedIn();
+      allow create, update: if signedIn() && code.matches('^[A-Z]{4}$') && ok(500000);
+      allow delete: if signedIn();
+      // Chinese Poker hands submitted to the host
+      match /cp/{pid} {
+        allow read: if signedIn();
+        allow write: if signedIn() && ok(5000);
+      }
+    }
+    // short locks used when joining a room
+    match /leases/{id} {
+      allow read, write: if signedIn();
+    }
+    // each player writes only their own profile, stats and photos
+    match /profiles/{uid} {
+      allow read: if signedIn();
+      allow write: if signedIn() && request.auth.uid == uid && ok(5000);
+    }
+    match /stats/{uid} {
+      allow read: if signedIn();
+      allow write: if signedIn() && request.auth.uid == uid && ok(50000);
+    }
+    match /photos/{pid} {
+      allow read: if signedIn();
+      allow write: if signedIn() && pid.matches('^' + request.auth.uid + '_[a-z0-9]{1,8}$') && ok(60000);
+    }
+  }
+}

@@ -1,0 +1,99 @@
+// Hanpan standalone: provides window.claude.use('db' | 'user' | 'assets') on top of Firebase
+import { initializeApp } from 'firebase/app';
+import { getAuth, signInAnonymously, connectAuthEmulator } from 'firebase/auth';
+import { initializeFirestore, doc, getDoc, setDoc, deleteDoc, onSnapshot, collection, getDocs, runTransaction, connectFirestoreEmulator } from 'firebase/firestore';
+
+let ready = null;
+function start() {
+  if (ready) return ready;
+  ready = (async () => {
+    const cfg = window.HP_FIREBASE;
+    if (!cfg || !cfg.apiKey) throw new Error('Firebase is not configured');
+    const app = initializeApp(cfg);
+    const auth = getAuth(app);
+    const fs = initializeFirestore(app, { ignoreUndefinedProperties: true });
+    if (window.HP_EMU) { connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true }); connectFirestoreEmulator(fs, '127.0.0.1', 8080); }
+    await auth.authStateReady();
+    if (!auth.currentUser) await signInAnonymously(auth);
+    return { auth, fs };
+  })();
+  ready.catch(e => console.warn('Hanpan online play unavailable:', e));
+  return ready;
+}
+
+// Firestore cannot hold arrays inside arrays, so each document is stored as JSON text.
+const enc = d => ({ j: JSON.stringify(d), t: Date.now() });
+const dec = s => { if (!s.exists()) return undefined; const v = s.data(); try { return JSON.parse(v.j); } catch (e) { return undefined; } };
+const wrap = s => { const d = dec(s); return { id: s.id, exists: d !== undefined, data: () => d, metadata: { fromCache: s.metadata.fromCache, hasPendingWrites: s.metadata.hasPendingWrites } }; };
+const qwrap = q => { const docs = q.docs.map(wrap).filter(d => d.exists); return { docs, size: docs.length, empty: !docs.length, metadata: { fromCache: q.metadata.fromCache } }; };
+
+function makeDb({ auth, fs }) {
+  const D = path => {
+    const ref = doc(fs, path);
+    return {
+      id: ref.id, path,
+      get: async () => wrap(await getDoc(ref)),
+      set: async d => { await setDoc(ref, enc(d)); },
+      update: async d => { const cur = dec(await getDoc(ref)) || {}; await setDoc(ref, enc({ ...cur, ...d })); },
+      delete: async () => { await deleteDoc(ref); },
+      acquire: async ({ holder, ttlMs = 4000 } = {}) => {
+        const lref = doc(fs, 'leases/' + path.replace(/\//g, '~'));
+        try {
+          return await runTransaction(fs, async tx => {
+            const l = await tx.get(lref); const now = Date.now();
+            const cur = l.exists() ? l.data() : null;
+            if (cur && cur.exp > now && cur.h !== holder) return { acquired: false };
+            tx.set(lref, { h: holder || auth.currentUser.uid, exp: now + ttlMs });
+            return { acquired: true };
+          });
+        } catch (e) { return { acquired: false }; }
+      },
+      onSnapshot: (f, err) => onSnapshot(ref, s => f(wrap(s)), e => err && err(e)),
+    };
+  };
+  const C = path => ({
+    path, doc: id => D(path + '/' + id),
+    get: async () => qwrap(await getDocs(collection(fs, path))),
+    onSnapshot: (f, err) => onSnapshot(collection(fs, path), q => f(qwrap(q)), e => err && err(e)),
+  });
+  return Object.freeze({ doc: D, collection: C });
+}
+
+// profile photos: stored as small JPEG data in photos/<uid>_<n>
+const photoCache = {}; const photoLoading = {};
+window.HP_PHOTO = id => {
+  if (photoCache[id]) return photoCache[id];
+  if (!photoLoading[id]) photoLoading[id] = start().then(async ({ fs }) => {
+    const d = dec(await getDoc(doc(fs, 'photos/' + id)));
+    if (d && typeof d.d === 'string' && d.d.startsWith('data:image/jpeg;base64,')) {
+      photoCache[id] = d.d;
+      document.querySelectorAll('img[data-photo]').forEach(img => { if (img.dataset.photo === id) img.src = d.d; });
+    }
+  }).catch(() => {});
+  return 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
+};
+async function shrink(blob) {
+  const img = await createImageBitmap(blob);
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const m = Math.min(img.width, img.height);
+  c.getContext('2d').drawImage(img, (img.width - m) / 2, (img.height - m) / 2, m, m, 0, 0, 128, 128);
+  return c.toDataURL('image/jpeg', 0.8);
+}
+
+window.HP_STANDALONE = true;
+window.claude = Object.freeze({
+  use: async name => {
+    let r; try { r = await start(); } catch (e) { return null; }
+    if (name === 'db') return makeDb(r);
+    if (name === 'user') return Object.freeze({ id: async () => r.auth.currentUser.uid, isOwner: async () => false, canEdit: async () => true, can: async () => true });
+    if (name === 'assets') return Object.freeze({
+      upload: async blob => {
+        const id = r.auth.currentUser.uid + '_' + Math.random().toString(36).slice(2, 8);
+        const d = await shrink(blob);
+        await setDoc(doc(r.fs, 'photos/' + id), enc({ d }));
+        photoCache[id] = d; return { id };
+      },
+    });
+    return null;
+  },
+});

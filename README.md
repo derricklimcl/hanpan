@@ -1,0 +1,10 @@
+# Hanpan
+
+Card and tile games to play with friends: Go-Stop, Big Two, Mahjong (Hong Kong, Malaysian, Taiwanese, Riichi), Tile Rummy and Chinese Poker. Play online in rooms with a 4-letter code, or practise against the computer.
+
+Live site: https://derricklimcl.github.io/hanpan/
+
+- `index.html`, `fb.js`, `config.js`: the site served by GitHub Pages.
+- `src/`: game engines and views. `index.html` is built from `src/ui.html` by filling its `/*...*/` placeholders with the matching source files.
+- `src/adapter.js`: connects the app to Firebase (anonymous sign-in + Firestore), bundled into `fb.js` with esbuild.
+- `src/firestore.rules`: security rules to publish in the Firebase console.
