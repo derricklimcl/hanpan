@@ -1591,6 +1591,8 @@ async function uploadPhoto(file){
 const weekId = () => { const d = new Date(); const day = (d.getDay()+6)%7; d.setDate(d.getDate()-day); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); };
 function roundOutcome(s, me){
   const r = s.result; if (!r || r.draw || r.winner == null) return null;
+  if (r.ff){ const o = roundOutcome({ ...s, result: { ...r, ff: null } }, me); if (!o) return o; const fo = r.ff.includes(me);
+    return { won: o.won && !fo, gain: fo ? Math.min(0, o.gain) : o.gain + ((r.adj||[])[me]||0) / (s.game==='mahjong' && s.v==='riichi' ? 1000 : 1), label: o.label }; }
   if (r.gain) return { won: r.winner===me && r.gain[me]>0, gain: r.gain[me], label: gname(s.game) };
   const won = r.winner === me;
   let total = r.total != null ? r.total : (r.pay||[]).reduce((a,b)=>a+b,0);
@@ -1892,6 +1894,10 @@ function timerTick(){
   if (left <= -1 && !st.tseen.fired && isHost()){ st.tseen.fired = true; timeoutAct(s, ds); }
 }
 setInterval(timerTick, 250);
+// time-outs: Big Two passes, Tile Rummy draws a tile; elsewhere the computer moves and that player gets no winnings this round
+function markForfeit(s, i){
+  if (!s.ff) s.ff = []; if (!s.ff.includes(i)){ s.ff.push(i); if (!s.ffc) s.ffc = JSON.parse(JSON.stringify(s.chips || [])); }
+}
 async function timeoutAct(s0, ds){
   const cur = gs(); if (!cur || timerKey(cur) !== timerKey(s0)) return;
   const E = ENG[cur.game]; let s = cur; const names = [];
@@ -1900,20 +1906,42 @@ async function timeoutAct(s0, ds){
       for (const i of ds){
         if (s.sets[i]) continue; const sub = (st.cpSubs||{})[s.players[i].id];
         if (sub && sub.rid===s.rid) continue;
-        s = CP.apply(s, i, CP.bot(s, i)); names.push(s.players[i].name);
+        s = CP.apply(s, i, CP.bot(s, i)); markForfeit(s, i); names.push(s.players[i].name);
       }
       if (!names.length) return;
-      s.log.push(names.join(', ') + ' ran out of time, so the computer arranged their hands.');
+      s.log.push(names.join(', ') + ' ran out of time, so the computer arranged their hands. No winnings for them this round.');
     } else {
-      const i = cur.turn; let how = 'the computer played for them';
-      if ((cur.game==='big2' && cur.cur) || (cur.game==='mahjong' && cur.phase==='claim')){
-        try { s = E.apply(cur, i, { t:'pass' }); how = 'they passed'; } catch(e){ s = null; }
-      } else s = null;
-      if (!s) s = E.apply(cur, i, E.bot(cur, i));
+      const i = cur.turn; let how = '', ff = false; s = null;
+      const tryAct = a => { try { return E.apply(cur, i, a); } catch(e){ return null; } };
+      if (cur.game==='big2'){
+        if (cur.cur){ s = tryAct({ t:'pass' }); how = 'they passed'; }
+        else { const low = Math.min(...cur.hands[i]); s = tryAct({ t:'play', ids:[low] }); how = 'their lowest card was played (a lead cannot pass)'; }
+      } else if (cur.game==='rummy'){ s = tryAct({ t:'draw' }); how = 'they drew a tile'; }
+      else if (cur.game==='mahjong' && cur.phase==='claim'){ s = tryAct({ t:'pass' }); how = 'they passed'; }
+      if (!s){ s = E.apply(cur, i, E.bot(cur, i)); how = 'the computer played for them. No winnings for them this round'; ff = true; }
+      if (ff) markForfeit(s, i);
       s.log.push(cur.players[i].name + ' ran out of time, so ' + how + '.');
     }
   } catch(e){ console.warn('timeout', e); return; }
   await commit(s);
+}
+// at the end of a round, a player who timed out keeps their losses but gives back any winnings
+function settleForfeit(s){
+  if (!s || s.phase!=='over' || !s.ff || !s.ff.length || s.ffDone || !s.ffc || !s.chips) return s;
+  s.ffDone = true; const n = s.chips.length; const adj = Array(n).fill(0);
+  const delta = s.chips.map((c,i)=>c - (s.ffc[i]||0));
+  for (const f of s.ff){
+    if (delta[f] <= 0) continue;
+    const amt = delta[f]; adj[f] -= amt;
+    const losers = delta.map((d,i)=>({ d, i })).filter(x=>x.d < 0 && !s.ff.includes(x.i));
+    const L = losers.reduce((a,x)=>a - x.d, 0); let left = amt;
+    losers.forEach((x,k)=>{ const g = k===losers.length-1 ? left : Math.round(amt * (-x.d) / L); adj[x.i] += g; left -= g; });
+    if (s.log) s.log.push(s.players[f].name + ' ran out of time earlier, so their winnings this round go back to the other players.');
+    s.flash = 'No points for ' + s.players[f].name;
+  }
+  s.chips = s.chips.map((c,i)=>c + adj[i]);
+  if (s.result){ s.result.ff = s.ff.slice(); s.result.adj = adj; }
+  return s;
 }
 function timerPicker(){
   const r = st.room || {}; const host = r.host === st.me.id; const t = r.timer || 0;
@@ -2847,6 +2875,7 @@ function showFlash(t){ document.querySelectorAll('.flash').forEach(e=>e.remove()
 
 // ===== actions =====
 async function commit(s2){
+  s2 = settleForfeit(s2);
   if (!st.online){ st.local = s2; afterState(); return; }
   const ref = st.db.doc('rooms/'+st.code);
   try { await ref.set({ ...st.room, st: s2, ts: Date.now() }); }
@@ -2946,7 +2975,7 @@ function bind(){
     if (g==='big2'||g==='mahjong') while (ps.length<4){ const nm = names.find(n=>!ps.some(p=>p.name===n))||'Bot'; ps.push({id:'bot'+rid(5),name:nm,bot:true}); }
     const ns = g==='mahjong' ? MJ.newRound(ps, null, 1, Math.floor(Math.random()*4), st.room.variant||'my') : ENG[g].newRound(ps, null, 1, Math.floor(Math.random()*ps.length)); ns.rid = rid(10); ns.timer = st.room.timer || 0; ns.level = st.room.level || 'beg';
     hostSet({status:'play', players:ps, st: ns}); });
-  on('#next','click',()=>{ const s = gs(); const starter = s.result && !s.result.draw ? s.result.winner : s.starter; const E = ENG[s.game]; const s2 = E.nextRound ? E.nextRound(s) : E.newRound(s.players, s.chips, s.round+1, starter); st.sel=new Set(); st.mjSel=null; s2.rid = rid(10); s2.timer = s.timer || 0; s2.level = s.level || 'beg'; s2.seq = (s.seq||0)+1; st.seen=new Set(); commit(s2); });
+  on('#next','click',()=>{ const s = gs(); const starter = s.result && !s.result.draw ? s.result.winner : s.starter; const E = ENG[s.game]; const s2 = E.nextRound ? E.nextRound(s) : E.newRound(s.players, s.chips, s.round+1, starter); st.sel=new Set(); st.mjSel=null; s2.rid = rid(10); delete s2.ff; delete s2.ffc; delete s2.ffDone; s2.timer = s.timer || 0; s2.level = s.level || 'beg'; s2.seq = (s.seq||0)+1; st.seen=new Set(); commit(s2); });
   on('[data-botify]','click',e=>{ const i=+e.currentTarget.dataset.botify; const s = JSON.parse(JSON.stringify(gs())); s.players[i].bot=true; s.players[i].name += ' (auto)'; s.seq++; const ps = st.room.players.map(p=>p.id===s.players[i].id?{...p,bot:true}:p); hostSet({players:ps, st:s}); });
   on('.hand button.card','click',e=>act({t:'play', id:+e.currentTarget.dataset.id}));
   on('.modal button.card','click',e=>act({t:'pick', id:+e.currentTarget.dataset.id}));
