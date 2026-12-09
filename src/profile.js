@@ -33,7 +33,7 @@ function avatarHTML(av0, size=28){
 const pAv = (pl, size=26) => avatarHTML(pl && pl.av ? pl.av : (pl && pl.bot ? { k:'p', i: (pl.name||'').length*5 % 12, c: (pl.name||'').charCodeAt(0) % 8 } : null), size);
 
 // ----- profile -----
-st.profile = (()=>{ try { const p = JSON.parse(ls('hp-profile')||'null'); if (p) return { name: String(p.name||'').slice(0,16), av: cleanAv(p.av), fr: Array.isArray(p.fr) ? p.fr.filter(x=>typeof x==='string' && x.length<80).slice(-80) : [] }; } catch(e){} return { name: st.me.name||'', av: { k:'p', i: Math.floor(Math.random()*12), c: Math.floor(Math.random()*8) }, fr: [] }; })();
+st.profile = (()=>{ try { const p = JSON.parse(ls('hp-profile')||'null'); if (p) return { name: String(p.name||'').slice(0,16), av: cleanAv(p.av) }; } catch(e){} return { name: st.me.name||'', av: { k:'p', i: Math.floor(Math.random()*12), c: Math.floor(Math.random()*8) } }; })();
 if (!st.me.name && st.profile.name) st.me.name = st.profile.name;
 st.profile.name = st.me.name || st.profile.name;
 const meP = () => ({ id: st.me.id, name: st.me.name || 'Player', uid: st.uid || null, av: st.profile.av });
@@ -42,9 +42,9 @@ function saveProfile(){
   st.profile.name = st.me.name;
   ls('hp-profile', JSON.stringify(st.profile));
   if (!st.db || !st.uid) return;
-  const sig = JSON.stringify([st.profile.name, st.profile.av, st.profile.fr]); if (sig === st.profSig) return; st.profSig = sig;
+  const sig = JSON.stringify([st.profile.name, st.profile.av]); if (sig === st.profSig) return; st.profSig = sig;
   clearTimeout(profTimer);
-  profTimer = setTimeout(()=>{ st.db.doc('profiles/'+st.uid).set({ name: st.profile.name, av: st.profile.av, fr: st.profile.fr || [], at: Date.now() }).catch(()=>{ st.profSig = null; }); }, 600);
+  profTimer = setTimeout(()=>{ st.db.doc('profiles/'+st.uid).set({ name: st.profile.name, av: st.profile.av, at: Date.now() }).catch(()=>{ st.profSig = null; }); }, 600);
 }
 function profileCard(){
   const av = st.profile.av;
@@ -110,13 +110,11 @@ const LBT = [['earn','Top earners'],['week','This week'],['rate','Win rate'],['b
 function lbSubscribe(){
   if (!st.db || st.lbSub) return; st.lbSub = true;
   st.db.collection('stats').onSnapshot(snap=>{ st.lb.stats = snap.docs.map(d=>({ id:d.id, ...d.data() })); st.lb.loaded = true; if (st.view==='lobby') render(); }, ()=>{});
-  st.db.collection('profiles').onSnapshot(snap=>{ const m = {}; snap.docs.forEach(d=>{ const x = d.data(); m[d.id] = { name: String(x.name||'Player').slice(0,16), av: cleanAv(x.av) }; if (d.id===st.uid && !st.frMerged && Array.isArray(x.fr)){ st.frMerged = true; const add = x.fr.filter(u=>typeof u==='string' && !st.profile.fr.includes(u)); if (add.length){ st.profile.fr = [...st.profile.fr, ...add].slice(-80); ls('hp-profile', JSON.stringify(st.profile)); } } }); st.lb.profiles = m; if (st.view==='lobby') render(); }, ()=>{});
+  st.db.collection('profiles').onSnapshot(snap=>{ const m = {}; snap.docs.forEach(d=>{ const x = d.data(); m[d.id] = { name: String(x.name||'Player').slice(0,16), av: cleanAv(x.av) }; }); st.lb.profiles = m; if (st.view==='lobby') render(); }, ()=>{});
 }
 function lbRows(){
   const { game, type } = st.lb; const wid = weekId(); const rows = [];
-  const fr = st.lb.scope==='friends' ? new Set([...(st.profile.fr||[]), st.uid]) : null;
   for (const d of st.lb.stats){
-    if (fr && !fr.has(d.id)) continue;
     const gs0 = d.g || {}; const keys = game==='all' ? Object.keys(gs0) : [game];
     const agg = { p:0, w:0, c:0, best:0, bl:'', bs:0 };
     keys.forEach(k=>{ const g = gs0[k]; if (!g) return; agg.p+=+g.p||0; agg.w+=+g.w||0; agg.c+=+g.c||0; if ((+g.best||0) > agg.best){ agg.best=+g.best; agg.bl=String(g.bl||''); } agg.bs=Math.max(agg.bs, +g.bs||0); });
@@ -137,13 +135,12 @@ function lbRows(){
 function lbHTML(){
   const rows = st.db ? lbRows() : [];
   const fmt = v => st.lb.type==='rate' ? Math.round(v*100)+'%' : st.lb.type==='streak' ? v+' in a row' : (v>0&&st.lb.type!=='best'?'+':'')+(Math.round(v*10)/10).toLocaleString()+' chips';
-  const empty = st.db && st.lb.loaded && st.lb.scope==='friends' && !(st.profile.fr||[]).length ? 'No friends yet. Tap + Friend next to someone on the Everyone board or in a game room.' : !st.db ? 'Leaderboards switch on once you are signed in to this page.' : !st.lb.loaded ? 'Loading…' : st.lb.type==='rate' ? 'Win rate shows players with at least 10 rounds.' : 'No results yet. Finish a round to get on the board.';
+  const empty = !st.db ? 'Leaderboards switch on once you are signed in to this page.' : !st.lb.loaded ? 'Loading…' : st.lb.type==='rate' ? 'Win rate shows players with at least 10 rounds.' : 'No results yet. Finish a round to get on the board.';
   return `<section class="panel lb" style="margin-top:24px" aria-label="Leaderboards">
     <div class="top" style="margin-bottom:6px"><h2>Leaderboards</h2>
       <div class="row lbg">${[['all','All games'],...GAMES.filter(g=>g.ready).map(g=>[g.id,g.name])].map(([k,n])=>`<button class="btn small" data-lbg="${k}" aria-pressed="${st.lb.game===k}">${n}</button>`).join('')}</div></div>
-    <div class="row lbs">${[['all','Everyone'],['friends','Friends']].map(([k,n])=>`<button class="btn small" data-lbs="${k}" aria-pressed="${st.lb.scope===k}">${n}${k==='friends'&&st.profile.fr.length?' ('+st.profile.fr.length+')':''}</button>`).join('')}</div>
     <div class="row lbt" role="tablist">${LBT.map(([k,n])=>`<button class="tab" role="tab" data-lbt="${k}" aria-selected="${st.lb.type===k}">${n}</button>`).join('')}</div>
-    ${rows.length ? `<ol class="lbl">${rows.map((r,i)=>`<li class="${r.id===st.uid?'me':''}"><span class="pos${i<3?' top'+i:''}">${i+1}</span>${avatarHTML(r.prof.av,36)}<span class="who"><b>${esc(r.prof.name)}${r.id===st.uid?' (you)':''}</b><span class="small muted">${esc(r.sub)}</span></span>${friendBtn(r.id)}<span class="val">${esc(fmt(r.v))}</span></li>`).join('')}</ol>` : `<p class="muted">${empty}</p>`}
+    ${rows.length ? `<ol class="lbl">${rows.map((r,i)=>`<li class="${r.id===st.uid?'me':''}"><span class="pos${i<3?' top'+i:''}">${i+1}</span>${avatarHTML(r.prof.av,36)}<span class="who"><b>${esc(r.prof.name)}${r.id===st.uid?' (you)':''}</b><span class="small muted">${esc(r.sub)}</span></span><span class="val">${esc(fmt(r.v))}</span></li>`).join('')}</ol>` : `<p class="muted">${empty}</p>`}
     <p class="small muted" style="margin:10px 0 0">Every finished round counts, including games against the computer. Chips from Riichi count as 1 per 1,000 points.</p>
   </section>`;
 }

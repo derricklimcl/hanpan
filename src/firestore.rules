@@ -13,10 +13,10 @@ service cloud.firestore {
       allow read: if signedIn();
       allow create, update: if signedIn() && code.matches('^[A-Z]{4}$') && ok(500000);
       allow delete: if signedIn();
-      // room extras: chat messages, Chinese Poker hands submitted to the host
-      match /{sub}/{id} {
+      // Chinese Poker hands submitted to the host
+      match /cp/{pid} {
         allow read: if signedIn();
-        allow write: if signedIn() && sub in ['cp', 'chat'] && ok(5000);
+        allow write: if signedIn() && ok(5000);
       }
     }
     // short locks used when joining a room
@@ -26,7 +26,7 @@ service cloud.firestore {
     // each player writes only their own profile, stats and photos
     match /profiles/{uid} {
       allow read: if signedIn();
-      allow write: if signedIn() && request.auth.uid == uid && ok(10000);
+      allow write: if signedIn() && request.auth.uid == uid && ok(5000);
     }
     match /stats/{uid} {
       allow read: if signedIn();
