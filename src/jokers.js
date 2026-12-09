@@ -1,5 +1,7 @@
 // Joker card art for Go-Stop, 150x240, in the style of the hwatu deck (red frame, white field, bold black/red shapes)
-const jkFrame = inner => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 150 240"><rect x="1" y="1" width="148" height="238" rx="10" fill="#e3262b" stroke="#7a0f12" stroke-width="2"/><rect x="11" y="11" width="128" height="218" rx="7" fill="#fffdf8" stroke="#1d1d1d" stroke-width="2.5"/><clipPath id="jkin"><rect x="11" y="11" width="128" height="218" rx="7"/></clipPath><g clip-path="url(#jkin)">${inner}</g></svg>`;
+let jkSeq = 0;
+// each drawing gets its own clip id: a shared id breaks when the first copy on the page is hidden mid-animation
+const jkFrame = (inner, cid = 'jkin' + (++jkSeq)) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 150 240"><rect x="1" y="1" width="148" height="238" rx="10" fill="#e3262b" stroke="#7a0f12" stroke-width="2"/><rect x="11" y="11" width="128" height="218" rx="7" fill="#fffdf8" stroke="#1d1d1d" stroke-width="2.5"/><clipPath id="${cid}"><rect x="11" y="11" width="128" height="218" rx="7"/></clipPath><g clip-path="url(#${cid})">${inner}</g></svg>`;
 const jkSeal = (t, x=112, y=200) => `<circle cx="${x}" cy="${y}" r="17" fill="#e3262b"/><text x="${x}" y="${y+7}" font-size="20" text-anchor="middle" fill="#fff" font-family="serif" font-weight="700">${t}</text>`;
 const JOKER_ART = {
   // A: Double Moon - gold full moon over black hills, like the Aug bright but marked as a bonus
