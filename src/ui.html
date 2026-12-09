@@ -215,6 +215,7 @@ body:has(#tbar:not([hidden])) .wrap{padding-top:34px}
 .myrank{background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:4px 0 12px}.myrank .rks{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;font-size:13px}.rkc{white-space:nowrap;padding:3px 10px;border-radius:99px;background:rgba(255,255,255,.05);border:1px solid var(--line)}
 .tier{font-style:normal;font-size:11px;font-weight:800;padding:1px 7px;border-radius:99px;border:1px solid var(--tc);color:var(--tc);vertical-align:1px}
 .lbf{gap:6px;margin:0 0 8px}.lbf .btn{min-height:32px;font-size:13px}.ratenote{margin:6px 0 0}.ratenote b{color:var(--gold)}
+.flycard{box-shadow:0 8px 24px rgba(0,0,0,.45)}
 </style>
 </head>
 <body>
@@ -281,7 +282,7 @@ function pcardSVG(id){
 const pcardHTML = (id, o={}) => `<${o.btn?'button':'div'} class="card pc ${o.cls||''}" ${o.btn?`data-pid="${id}" aria-pressed="${!!o.sel}" aria-label="${B2.cname(id)}"`:`title="${B2.cname(id)}"`}>${pcardSVG(id)}</${o.btn?'button':'div'}>`;
 const BACK = `<svg viewBox="0 0 60 96" aria-hidden="true"><rect x=".5" y=".5" width="59" height="95" rx="5" fill="#a3161d" stroke="#3a0a0d"/><rect x="5" y="5" width="50" height="86" rx="3" fill="none" stroke="#e2b04a" stroke-opacity=".5"/><circle cx="30" cy="48" r="11" fill="none" stroke="#e2b04a" stroke-width="2" stroke-opacity=".8"/><circle cx="30" cy="48" r="4" fill="#e2b04a" fill-opacity=".8"/></svg>`;
 const cardLabel = id => GS.cname(id);
-const cardHTML = (id, o={}) => `<${o.btn?'button':'div'} class="card ${o.cls||''}" ${o.btn?`data-id="${id}" aria-label="Play ${cardLabel(id)}"`:`title="${cardLabel(id)}"`}>${cardSVG(id)}</${o.btn?'button':'div'}>`;
+const cardHTML = (id, o={}) => `<${o.btn?'button':'div'} class="card ${o.cls||''}" data-cid="${id}" ${o.btn?`data-id="${id}" aria-label="Play ${cardLabel(id)}"`:`title="${cardLabel(id)}"`}>${cardSVG(id)}</${o.btn?'button':'div'}>`;
 const backHTML = () => `<div class="card">${BACK}</div>`;
 
 // ===== app state =====
@@ -301,6 +302,7 @@ const GAMES = [
 /*PROFILE*/
 /*EXTRAS*/
 /*SOCIAL*/
+/*ANIM*/
 /*GUIDE*/
 
 // current game state (online room or local practice)
@@ -313,7 +315,7 @@ function render(){
   const v = st.view;
   chatPark();
   $('#app').innerHTML = v === 'lobby' ? lobbyView() : v === 'wait' ? waitView() : tableView();
-  bind(); extrasRender(); socialRender();
+  bind(); extrasRender(); socialRender(); animRehide();
 }
 
 function lobbyView(){
@@ -549,14 +551,14 @@ async function act(a){
 }
 let botTimer = null;
 function afterState(){
-  const s = gs(); fxState(s); render();
+  const s = gs(); fxState(s); const ga = gsAnimBefore(s); render(); gsAnimAfter(ga);
   if (s && s.phase==='over' && s.rid && !st.recorded.has(s.rid)){ st.recorded.add(s.rid); recordStats(s); }
   if (s && s.seq !== st.lastSeq){ if (s.flash && st.lastSeq !== -1) showFlash(s.flash); st.lastSeq = s.seq; const lg=$('#log'); if(lg) lg.scrollTop=lg.scrollHeight; }
   clearTimeout(botTimer);
   if (s && s.game==='cpoker'){ if (isHost()){ cpWatch(); cpPump(); } return; }
   if (s && s.phase !== 'over' && s.players[s.turn].bot && isHost()){
     const seq = s.seq;
-    botTimer = setTimeout(async ()=>{ const cur = gs(); if (!cur || cur.seq !== seq) return; const E = ENG[cur.game]; let s2; try { s2 = E.apply(cur, cur.turn, E.bot(cur, cur.turn)); } catch(e){ console.warn(e); return; } await commit(s2); }, s.phase==='choose'?600:s.game==='big2'?1100:s.game==='mahjong'?(s.phase==='claim'?500:750):s.game==='rummy'?1200:1000);
+    botTimer = setTimeout(async ()=>{ const cur = gs(); if (!cur || cur.seq !== seq) return; const E = ENG[cur.game]; let s2; try { s2 = E.apply(cur, cur.turn, E.bot(cur, cur.turn)); } catch(e){ console.warn(e); return; } await commit(s2); }, s.phase==='choose'?600:s.game==='big2'?1100:s.game==='mahjong'?(s.phase==='claim'?500:750):s.game==='rummy'?1200:s.game==='gostop'?2800:1000);
   }
 }
 function startPractice(){

@@ -89,7 +89,7 @@ function fxState(s){
     } else {
       const fx = flashSfx(s);
       const call = s.game==='mahjong' && /^(pung|kong|chow|mjwin)$/.test(fx||'');
-      if (!call){ sfx(play); if (s.game==='gostop') sfx('hwatu', .22); }
+      if (!call && !(s.game==='gostop' && !reduceMotion())){ sfx(play); if (s.game==='gostop') sfx('hwatu', .22); }
       if (fx) sfx(fx, call ? 0 : .15);
       if (fx && fx!=='chip' && fx!=='oops') sayCall(s.flash);
     }
