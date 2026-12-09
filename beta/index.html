@@ -125,7 +125,7 @@ button.card{cursor:pointer}button.card:hover{transform:translateY(-6px)}
 .stock{position:relative;width:calc(var(--cw)*1.2);text-align:center}
 .stock .card{margin:auto}.stock b{display:block;font-size:13px;color:var(--mute);margin-top:6px}
 .groups{display:flex;flex-wrap:wrap;gap:12px}
-.grp{display:flex}.grp .card{margin-right:calc(var(--cw)*-.55)}.grp .card:last-of-type{margin-right:0}
+.grp{display:flex}.slotcard{background:none!important;border:2px dashed rgba(255,255,255,.18)!important;box-shadow:none!important}.grp .card{margin-right:calc(var(--cw)*-.55)}.grp .card:last-of-type{margin-right:0}
 .me{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:14px}
 .hand{display:flex;flex-wrap:wrap;gap:8px;--cw:64px;padding:12px;border-radius:14px;background:rgba(0,0,0,.25);border:2px solid transparent}
 .hand.on{border-color:var(--gold)}
@@ -2433,7 +2433,8 @@ async function gsAnimAfter(a){
     const spot = Object.values(at).find(x => x.id !== id && month(x.id) === month(id));
     if (spot) return nudge(spot.r);
     if (mate && old[mate]) return nudge(old[mate]);
-    return now[id] || null;
+    if (now[id]) return now[id];
+    const hole = document.querySelector('.felt .slotcard'); return hole ? rectOf(hole) : null;
   };
   try {
     if (h != null){
@@ -2692,6 +2693,17 @@ function groupPiles(cap){
   return '<div class="piles">'+Object.keys(g).filter(k=>g[k].length).map(k=>`<div class="pile">${g[k].sort((a,b)=>a-b).map(id=>cardHTML(id)).join('')}<i>${g[k].length} ${names[k]}</i></div>`).join('')+'</div>';
 }
 
+// Go-Stop table spots stay put: a new month takes the first empty spot, a captured month leaves its spot empty
+function gsSlots(s, groups){
+  const key = (st.code||'practice')+':'+s.round+':'+s.n;
+  const m = st.gsSlot;
+  if (!m || m.key !== key || s.stock.length > m.stock) st.gsSlot = { key, stock: s.stock.length, slots: Object.keys(groups).map(Number).sort((a,b)=>a-b) };
+  const g = st.gsSlot; g.stock = s.stock.length;
+  g.slots = g.slots.map(x => x != null && groups[x] ? x : null);
+  Object.keys(groups).map(Number).sort((a,b)=>a-b).forEach(x => { if (g.slots.includes(x)) return; const i = g.slots.indexOf(null); if (i >= 0) g.slots[i] = x; else g.slots.push(x); });
+  while (g.slots.length && g.slots.at(-1) == null) g.slots.pop();
+  return g.slots;
+}
 function tableView(){
   const s = gs(); if (!s) return '<div class="wrap">Loading…</div>';
   if (s.game === 'big2') return big2View(s);
@@ -2720,7 +2732,7 @@ function tableView(){
    <div class="opps">${order.map(opp).join('')}</div>
    <div class="felt" aria-label="Table">
      <div class="stock">${s.stock.length?backHTML():''}<b>${s.stock.length} in pile</b></div>
-     <div class="groups">${Object.keys(groups).sort((a,b)=>a-b).map(m=>`<div class="grp">${groups[m].map(id=>cardHTML(id,{cls:fresh(id)?'new':''})).join('')}</div>`).join('') || '<span class="muted">Table is empty</span>'}</div>
+     <div class="groups">${s.table.length ? gsSlots(s, groups).map(m=> m==null ? `<div class="grp slot" aria-hidden="true"><div class="card slotcard"></div></div>` : `<div class="grp">${groups[m].map(id=>cardHTML(id,{cls:fresh(id)?'new':''})).join('')}</div>`).join('') : '<span class="muted">Table is empty</span>'}</div>
    </div>
    <div class="me">
      <div>
