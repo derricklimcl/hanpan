@@ -75,6 +75,8 @@ async function uploadPhoto(file){
 const weekId = () => { const d = new Date(); const day = (d.getDay()+6)%7; d.setDate(d.getDate()-day); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); };
 function roundOutcome(s, me){
   const r = s.result; if (!r || r.draw || r.winner == null) return null;
+  if (r.ff){ const o = roundOutcome({ ...s, result: { ...r, ff: null } }, me); if (!o) return o; const fo = r.ff.includes(me);
+    return { won: o.won && !fo, gain: fo ? Math.min(0, o.gain) : o.gain + ((r.adj||[])[me]||0) / (s.game==='mahjong' && s.v==='riichi' ? 1000 : 1), label: o.label }; }
   if (r.gain) return { won: r.winner===me && r.gain[me]>0, gain: r.gain[me], label: gname(s.game) };
   const won = r.winner === me;
   let total = r.total != null ? r.total : (r.pay||[]).reduce((a,b)=>a+b,0);

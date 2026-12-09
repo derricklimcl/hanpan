@@ -217,6 +217,10 @@ function timerTick(){
   if (left <= -1 && !st.tseen.fired && isHost()){ st.tseen.fired = true; timeoutAct(s, ds); }
 }
 setInterval(timerTick, 250);
+// time-outs: Big Two passes, Tile Rummy draws a tile; elsewhere the computer moves and that player gets no winnings this round
+function markForfeit(s, i){
+  if (!s.ff) s.ff = []; if (!s.ff.includes(i)){ s.ff.push(i); if (!s.ffc) s.ffc = JSON.parse(JSON.stringify(s.chips || [])); }
+}
 async function timeoutAct(s0, ds){
   const cur = gs(); if (!cur || timerKey(cur) !== timerKey(s0)) return;
   const E = ENG[cur.game]; let s = cur; const names = [];
@@ -225,20 +229,42 @@ async function timeoutAct(s0, ds){
       for (const i of ds){
         if (s.sets[i]) continue; const sub = (st.cpSubs||{})[s.players[i].id];
         if (sub && sub.rid===s.rid) continue;
-        s = CP.apply(s, i, CP.bot(s, i)); names.push(s.players[i].name);
+        s = CP.apply(s, i, CP.bot(s, i)); markForfeit(s, i); names.push(s.players[i].name);
       }
       if (!names.length) return;
-      s.log.push(names.join(', ') + ' ran out of time, so the computer arranged their hands.');
+      s.log.push(names.join(', ') + ' ran out of time, so the computer arranged their hands. No winnings for them this round.');
     } else {
-      const i = cur.turn; let how = 'the computer played for them';
-      if ((cur.game==='big2' && cur.cur) || (cur.game==='mahjong' && cur.phase==='claim')){
-        try { s = E.apply(cur, i, { t:'pass' }); how = 'they passed'; } catch(e){ s = null; }
-      } else s = null;
-      if (!s) s = E.apply(cur, i, E.bot(cur, i));
+      const i = cur.turn; let how = '', ff = false; s = null;
+      const tryAct = a => { try { return E.apply(cur, i, a); } catch(e){ return null; } };
+      if (cur.game==='big2'){
+        if (cur.cur){ s = tryAct({ t:'pass' }); how = 'they passed'; }
+        else { const low = Math.min(...cur.hands[i]); s = tryAct({ t:'play', ids:[low] }); how = 'their lowest card was played (a lead cannot pass)'; }
+      } else if (cur.game==='rummy'){ s = tryAct({ t:'draw' }); how = 'they drew a tile'; }
+      else if (cur.game==='mahjong' && cur.phase==='claim'){ s = tryAct({ t:'pass' }); how = 'they passed'; }
+      if (!s){ s = E.apply(cur, i, E.bot(cur, i)); how = 'the computer played for them. No winnings for them this round'; ff = true; }
+      if (ff) markForfeit(s, i);
       s.log.push(cur.players[i].name + ' ran out of time, so ' + how + '.');
     }
   } catch(e){ console.warn('timeout', e); return; }
   await commit(s);
+}
+// at the end of a round, a player who timed out keeps their losses but gives back any winnings
+function settleForfeit(s){
+  if (!s || s.phase!=='over' || !s.ff || !s.ff.length || s.ffDone || !s.ffc || !s.chips) return s;
+  s.ffDone = true; const n = s.chips.length; const adj = Array(n).fill(0);
+  const delta = s.chips.map((c,i)=>c - (s.ffc[i]||0));
+  for (const f of s.ff){
+    if (delta[f] <= 0) continue;
+    const amt = delta[f]; adj[f] -= amt;
+    const losers = delta.map((d,i)=>({ d, i })).filter(x=>x.d < 0 && !s.ff.includes(x.i));
+    const L = losers.reduce((a,x)=>a - x.d, 0); let left = amt;
+    losers.forEach((x,k)=>{ const g = k===losers.length-1 ? left : Math.round(amt * (-x.d) / L); adj[x.i] += g; left -= g; });
+    if (s.log) s.log.push(s.players[f].name + ' ran out of time earlier, so their winnings this round go back to the other players.');
+    s.flash = 'No points for ' + s.players[f].name;
+  }
+  s.chips = s.chips.map((c,i)=>c + adj[i]);
+  if (s.result){ s.result.ff = s.ff.slice(); s.result.adj = adj; }
+  return s;
 }
 function timerPicker(){
   const r = st.room || {}; const host = r.host === st.me.id; const t = r.timer || 0;
