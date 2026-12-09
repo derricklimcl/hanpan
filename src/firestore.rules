@@ -19,6 +19,34 @@ service cloud.firestore {
         allow write: if signedIn() && sub in ['cp', 'chat'] && ok(5000);
       }
     }
+    // public tables waiting for strangers (quick match)
+    match /open/{code} {
+      allow read: if signedIn();
+      allow create, update: if signedIn() && code.matches('^[A-Z]{4}$') && ok(2000);
+      allow delete: if signedIn();
+    }
+    // usernames: first come, first served; only the owner can give one up
+    match /handles/{h} {
+      allow read: if signedIn();
+      allow create: if signedIn() && h.matches('^[a-z0-9_]{3,15}$')
+        && request.resource.data.keys().hasOnly(['uid', 't'])
+        && request.resource.data.uid == request.auth.uid;
+      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
+    }
+    // friend requests: freq/<to>__<from>; the sender creates, the receiver accepts, either can remove
+    match /freq/{id} {
+      allow read: if signedIn() && (resource.data.to == request.auth.uid || resource.data.from == request.auth.uid);
+      allow create: if signedIn() && request.resource.data.keys().hasOnly(['from', 'to', 'fn', 'st', 't'])
+        && request.resource.data.from == request.auth.uid
+        && id == request.resource.data.to + '__' + request.auth.uid
+        && request.resource.data.st == 'p'
+        && request.resource.data.fn is string && request.resource.data.fn.size() <= 16;
+      allow update: if signedIn() && resource.data.to == request.auth.uid
+        && request.resource.data.keys().hasOnly(['from', 'to', 'fn', 'st', 't'])
+        && request.resource.data.from == resource.data.from && request.resource.data.to == resource.data.to
+        && request.resource.data.st == 'ok';
+      allow delete: if signedIn() && (resource.data.to == request.auth.uid || resource.data.from == request.auth.uid);
+    }
     // short locks used when joining a room
     match /leases/{id} {
       allow read, write: if signedIn();

@@ -73,7 +73,7 @@ function cpOver(s, me){
    <div class="cpshow">${s.players.map((p,i)=>`<div class="cpsh ${i===me?'mine':''}"><h3><span class="nmav">${pAv(p)}${nm(i)}</span><span class="chips">${sign(r.gain[i])}</span></h3>${r.nat[i]?`<p class="small" style="color:var(--gold);margin:2px 0">${esc(r.nat[i].name)}</p>`:''}${cpRowsHTML(s.sets[i], true)}</div>`).join('')}</div>
    <h3 style="font-size:16px;margin-top:12px">${me>=0?'Your matchups':'Matchups'}</h3><ul class="sc">${vs}</ul>
    <h3 style="font-size:16px;margin-top:12px">Running total</h3><ul class="sc">${s.players.map((p,i)=>`<li><span>${nm(i)}</span><span class="chips">${sign(s.chips[i])} chips</span></li>`).join('')}</ul>
-   <div class="row" style="margin-top:14px">${isHost()?'<button class="btn pri" id="next">Deal next round</button>':'<span class="muted">Waiting for the host to deal…</span>'}<button class="btn" id="leave2">Leave</button></div></div></div>`;
+   ${rateNote(s)}<div class="row" style="margin-top:14px">${isHost()?'<button class="btn pri" id="next">Deal next round</button>':'<span class="muted">Waiting for the host to deal…</span>'}<button class="btn" id="leave2">Leave</button></div></div></div>`;
 }
 function cpRules(){
   return `<details class="panel" style="margin-top:24px"><summary style="cursor:pointer;font-weight:800;min-height:28px">How Chinese Poker works</summary>

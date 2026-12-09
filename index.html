@@ -125,7 +125,7 @@ button.card{cursor:pointer}button.card:hover{transform:translateY(-6px)}
 .stock{position:relative;width:calc(var(--cw)*1.2);text-align:center}
 .stock .card{margin:auto}.stock b{display:block;font-size:13px;color:var(--mute);margin-top:6px}
 .groups{display:flex;flex-wrap:wrap;gap:12px}
-.grp{display:flex}.grp .card{margin-right:calc(var(--cw)*-.55)}.grp .card:last-of-type{margin-right:0}
+.grp{display:flex}.slotcard{background:none!important;border:2px dashed rgba(255,255,255,.18)!important;box-shadow:none!important}.grp .card{margin-right:calc(var(--cw)*-.55)}.grp .card:last-of-type{margin-right:0}
 .me{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:14px}
 .hand{display:flex;flex-wrap:wrap;gap:8px;--cw:64px;padding:12px;border-radius:14px;background:rgba(0,0,0,.25);border:2px solid transparent}
 .hand.on{border-color:var(--gold)}
@@ -186,7 +186,7 @@ h3:has(+ .log){font-size:14px!important;margin-top:10px!important;color:var(--mu
 .toast{background:rgba(10,16,28,.92);border:1px solid var(--line);padding:8px 14px;border-radius:14px;font-size:15px;box-shadow:0 8px 20px rgba(0,0,0,.5);animation:tin .2s ease-out}
 @keyframes tin{from{opacity:0;transform:translateY(-6px)}}
 #tbar{position:fixed;left:0;right:0;top:0;height:26px;background:rgba(0,0,0,.55);z-index:29}
-#tbar[hidden]{display:none}#tbar .tfill{height:100%;width:100%;background:#2f6b4f;transition:width .25s linear}#tbar.mine .tfill{background:var(--gold)}#tbar.low .tfill{background:var(--red)}#tbar.low.mine{animation:tpulse .5s ease-in-out infinite alternate}@keyframes tpulse{to{background:rgba(190,30,45,.6)}}
+#tbar[hidden]{display:none}#tbar .tfill{height:100%;width:100%;background:#2f6b4f;transition:width .25s linear}#tbar.mine .tfill{background:var(--gold)}#tbar.low .tfill{background:var(--red)}#tbar.bank .tfill{background:#7a5cc4}#tbar.low.mine{animation:tpulse .5s ease-in-out infinite alternate}@keyframes tpulse{to{background:rgba(190,30,45,.6)}}
 #tbar .tlab{position:absolute;inset:0;display:grid;place-items:center;font-size:13px;font-weight:800;color:#fff;text-shadow:0 1px 2px #000}
 body:has(#tbar:not([hidden])) .wrap{padding-top:34px}
 .frb{min-height:30px;padding:0 10px;font-size:13px;margin-left:auto}.frb[aria-pressed=true]{background:rgba(47,107,79,.5)}.lbl li .frb{margin:0 10px 0 auto}.lbl li .frb + .val{margin-left:0}
@@ -207,6 +207,16 @@ body:has(#tbar:not([hidden])) .wrap{padding-top:34px}
 .gnav{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:4px}.gdots{display:flex;gap:6px}
 .gdot{width:12px;height:12px;border-radius:50%;border:0;padding:0;background:rgba(255,255,255,.25);cursor:pointer}.gdot[aria-pressed=true]{background:var(--gold)}
 @media(max-width:600px){.gpic{--cw:44px;--rw:34px;min-height:180px;padding:14px 8px;gap:10px 10px}.gpic.mahjong .tile{--tw:26px}.gh{font-size:19px}.gp{font-size:15px}.gg figcaption{font-size:12px}.gtabs .btn{font-size:12px;padding:0 8px}}
+.acct{gap:8px;margin:0 0 10px;align-items:center;flex-wrap:wrap}
+.hrow{gap:6px;margin:8px 0 0;align-items:center;flex-wrap:wrap}.hrow .hat{font-weight:800;color:var(--gold)}.hrow input{max-width:200px}
+.frb.ok{color:#7fd39b;font-weight:700}.linkbtn{background:none;border:0;color:var(--gold);text-decoration:underline;cursor:pointer;font:inherit;padding:0}
+.pubnote{background:rgba(79,157,224,.12);border:1px solid rgba(79,157,224,.35);border-radius:10px;padding:8px 10px;margin:0 0 10px}
+.friends .plist li{align-items:center}
+.myrank{background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:4px 0 12px}.myrank .rks{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;font-size:13px}.rkc{white-space:nowrap;padding:3px 10px;border-radius:99px;background:rgba(255,255,255,.05);border:1px solid var(--line)}
+.tier{font-style:normal;font-size:11px;font-weight:800;padding:1px 7px;border-radius:99px;border:1px solid var(--tc);color:var(--tc);vertical-align:1px}
+.lbf{gap:6px;margin:0 0 8px}.lbf .btn{min-height:32px;font-size:13px}.ratenote{margin:6px 0 0}.ratenote b{color:var(--gold)}
+.flycard{box-shadow:0 8px 24px rgba(0,0,0,.45)}
+.card .art.jk{background:none}.card .art.jk svg{display:block;width:100%;height:100%}
 </style>
 <link rel="manifest" href="manifest.json"><link rel="icon" href="icon.svg"><meta name="theme-color" content="#1d2f4a"><meta name="apple-mobile-web-app-capable" content="yes">
 </head>
@@ -222,11 +232,14 @@ const GS = (() => {
   const KINDS = ['grpp','arpp','grpp','arpp','arpp','arpp','arpp','gapp','arpp','arpp','gPpp','garP'];
   const RIB = {1:'hong',2:'hong',3:'hong',4:'cho',5:'cho',7:'cho',6:'cheong',9:'cheong',10:'cheong',12:'plain'};
   const GODORI = new Set([4, 12, 29]); // Feb, Apr, Aug animals (bird cards)
+  // jokers (bonus cards) are ids 48+: no month, worth 2 junk, captured the moment they appear
+  const isJ = id => id >= 48;
   const card = id => {
+    if (id >= 48) return { id, m: 13, k: 'J', rib: null, godori: false, rain: false, pv: 2 };
     const m = Math.floor(id / 4) + 1, k = KINDS[m - 1][id % 4];
     return { id, m, k, rib: k === 'r' ? RIB[m] : null, godori: GODORI.has(id), rain: id === 44, pv: k === 'P' ? 2 : k === 'p' ? 1 : 0 };
   };
-  const C = Array.from({ length: 48 }, (_, i) => card(i));
+  const C = Array.from({ length: 51 }, (_, i) => card(i));
   const month = id => C[id].m;
 
   function shuffle(a, rnd = Math.random) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
@@ -248,17 +261,21 @@ const GS = (() => {
     return { total: parts.reduce((s, p) => s + p[1], 0), parts, g: g.length, a: a.length, r: r.length, pi };
   }
 
-  function newRound(players, chips, round = 1, starter = 0, rnd = Math.random) {
+  function newRound(players, chips, round = 1, starter = 0, rnd = Math.random, opts = {}) {
+    const nj = Math.max(0, Math.min(3, opts.jokers || 0));
     const n = players.length;
     for (let tries = 0; tries < 50; tries++) {
-      const deck = shuffle([...Array(48).keys()], rnd);
+      const deck = shuffle([...Array(48 + nj).keys()], rnd);
       const hn = n === 2 ? 10 : 7, tn = n === 2 ? 8 : 6;
       const hands = players.map(() => deck.splice(0, hn).sort((a, b) => a - b));
       const table = deck.splice(0, tn);
+      const lead = [];
+      // a joker dealt face up goes to the player who leads, and the table gets another card
+      for (let k = 0; k < table.length; k++) while (isJ(table[k]) && deck.length) { lead.push(table[k]); table[k] = deck.shift(); }
       const cnt = {}; table.forEach(i => cnt[month(i)] = (cnt[month(i)] || 0) + 1);
       if (Object.values(cnt).some(v => v === 4)) continue; // redeal
       return {
-        game: 'gostop', n, players, hands, table, stock: deck, cap: players.map(() => []),
+        game: 'gostop', n, players, hands, table, stock: deck, cap: players.map((_, i) => i === starter ? lead.slice() : []), jokers: nj,
         turn: starter, starter, phase: 'play', pend: null, go: players.map(() => 0), goScore: players.map(() => 0),
         shake: players.map(() => 0), shaken: [], ppuk: [], log: ['Round ' + round + ' dealt. ' + players[starter].name + ' leads.'],
         round, chips: chips || players.map(() => 0), result: null, flash: null, seq: 0
@@ -271,7 +288,7 @@ const GS = (() => {
   const tm = (s, m) => s.table.filter(i => month(i) === m);
   const rm = (arr, ids) => ids.forEach(id => { const k = arr.indexOf(id); if (k >= 0) arr.splice(k, 1); });
   const nm = (s, p) => s.players[p].name;
-  const cname = id => MONTHS[C[id].m - 1] + ' ' + ({ g: 'bright', a: 'animal', r: 'ribbon', p: 'junk', P: 'double junk' })[C[id].k];
+  const cname = id => isJ(id) ? 'Joker' : MONTHS[C[id].m - 1] + ' ' + ({ g: 'bright', a: 'animal', r: 'ribbon', p: 'junk', P: 'double junk' })[C[id].k];
   function log(s, t) { s.log.push(t); if (s.log.length > 40) s.log.shift(); }
 
   function steal(s, p, why) {
@@ -296,6 +313,16 @@ const GS = (() => {
   function apply(s0, p, act) {
     const s = clone(s0); s.flash = null; s.seq = (s.seq || 0) + 1;
     if (s.turn !== p) throw new Error('Not your turn');
+    if (act.t === 'play' && s.phase === 'play' && isJ(act.id)) {
+      // a joker from the hand: keep it as junk, draw a card from the pile, and play again
+      const h = act.id; if (!s.hands[p].includes(h)) throw new Error('Card not in hand');
+      rm(s.hands[p], [h]); s.cap[p].push(h); s.last = { p, got: [h] };
+      let msg = nm(s, p) + ' plays a joker (2 junk)';
+      if (s.stock.length) { s.hands[p].push(s.stock.shift()); s.hands[p].sort((a, b) => a - b); msg += ', draws a card and plays again'; }
+      log(s, msg + '.'); s.flash = 'Joker!';
+      if (!s.hands[p].length) return nextTurn(s);
+      return s;
+    }
     if (act.t === 'play' && s.phase === 'play') {
       const h = act.id; if (!s.hands[p].includes(h)) throw new Error('Card not in hand');
       rm(s.hands[p], [h]);
@@ -332,6 +359,8 @@ const GS = (() => {
 
   function flip(s, p) {
     const pd = s.pend;
+    // a joker turned up from the pile is kept as junk, and the next card is flipped
+    while (s.stock.length && isJ(s.stock[0])) { const j = s.stock.shift(); s.cap[p].push(j); log(s, nm(s, p) + ' flips a joker (2 junk) and flips again.'); s.flash = 'Joker!'; }
     if (!s.stock.length) { pd.f = null; return finish(s, p); }
     const f = s.stock.shift(); pd.f = f; const F = month(f);
     log(s, nm(s, p) + ' flips ' + cname(f) + '.');
@@ -418,6 +447,7 @@ const GS = (() => {
     if (s.phase === 'choose') return { t: 'pick', id: s.pend.opts.slice().sort((a, b) => VAL(b) - VAL(a))[0] };
     let best = null, bv = -1e9;
     for (const id of s.hands[p]) {
+      if (isJ(id)) return { t: 'play', id };
       const ms = tm(s, month(id)); let v;
       if (ms.length) v = 10 + VAL(id) + Math.max(...ms.map(VAL)) + (ms.length === 3 ? 8 : 0);
       else v = -VAL(id) + (s.hands[p].filter(i => month(i) === month(id)).length > 1 ? 1 : 0);
@@ -427,7 +457,7 @@ const GS = (() => {
     return { t: 'play', id: best };
   }
 
-  return { C, MONTHS, month, score, newRound, apply, legal, bot, threshold, settle, cname };
+  return { C, MONTHS, isJ, month, score, newRound, apply, legal, bot, threshold, settle, cname };
 })();
 if (false) module.exports = GS;
 
@@ -1373,6 +1403,13 @@ const CP = (() => {
 
   function apply(s0, p, act) {
     const s = clone(s0); s.flash = null; s.seq = (s.seq || 0) + 1;
+    if (act.t === 'foul') { // ran out of time: cards stay as dealt and the hand is fouled
+      if (s.sets[p]) throw new Error('Already set'); const h = s.hands[p];
+      s.sets[p] = { front: h.slice(10, 13), middle: h.slice(5, 10), back: h.slice(0, 5), foul: true };
+      log(s, s.players[p].name + ' ran out of time and fouls this hand.');
+      if (s.sets.every(Boolean)) return showdown(s);
+      return s;
+    }
     if (act.t !== 'set') throw new Error('Illegal');
     if (s.sets[p]) throw new Error('Already set');
     const err = check(s0, p, act); if (err) throw new Error(err);
@@ -1384,10 +1421,13 @@ const CP = (() => {
 
   function showdown(s) {
     const n = s.n; const pts = s.players.map(() => 0); const pairs = [];
-    const nat = s.sets.map(natural);
+    const nat = s.sets.map(x => x.foul ? null : natural(x));
     for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
       const A = s.sets[i], B = s.sets[j]; const row = { i, j, rows: [], v: 0, note: '' };
-      if (nat[i] || nat[j]) {
+      if (A.foul || B.foul) {
+        if (A.foul && B.foul) row.v = 0; else if (A.foul) row.v = -6; else row.v = 6;
+        row.note = 'foul';
+      } else if (nat[i] || nat[j]) {
         const vi = nat[i] ? nat[i].v : 0, vj = nat[j] ? nat[j].v : 0;
         row.v = vi > vj ? vi : vi < vj ? -vj : 0; row.note = (vi >= vj ? nat[i] : nat[j]).name;
       } else {
@@ -1462,6 +1502,7 @@ function motif(m, col){
   return out.join('');
 }
 function cardSVG(id){
+  if (id >= 48) return `<span class="art jk">${JOKER_ART.fan(JOKER_COLS[(id - 48) % 3])}</span>`;
   const i = (C[id].m-1)*4 + id%4, col = i%8, row = Math.floor(i/8);
   return `<span class="art" style="background-position:${(col/7*100).toFixed(3)}% ${(row/5*100).toFixed(3)}%"></span>`;
 }
@@ -1492,7 +1533,7 @@ function pcardSVG(id){
 const pcardHTML = (id, o={}) => `<${o.btn?'button':'div'} class="card pc ${o.cls||''}" ${o.btn?`data-pid="${id}" aria-pressed="${!!o.sel}" aria-label="${B2.cname(id)}"`:`title="${B2.cname(id)}"`}>${pcardSVG(id)}</${o.btn?'button':'div'}>`;
 const BACK = `<svg viewBox="0 0 60 96" aria-hidden="true"><rect x=".5" y=".5" width="59" height="95" rx="5" fill="#a3161d" stroke="#3a0a0d"/><rect x="5" y="5" width="50" height="86" rx="3" fill="none" stroke="#e2b04a" stroke-opacity=".5"/><circle cx="30" cy="48" r="11" fill="none" stroke="#e2b04a" stroke-width="2" stroke-opacity=".8"/><circle cx="30" cy="48" r="4" fill="#e2b04a" fill-opacity=".8"/></svg>`;
 const cardLabel = id => GS.cname(id);
-const cardHTML = (id, o={}) => `<${o.btn?'button':'div'} class="card ${o.cls||''}" ${o.btn?`data-id="${id}" aria-label="Play ${cardLabel(id)}"`:`title="${cardLabel(id)}"`}>${cardSVG(id)}</${o.btn?'button':'div'}>`;
+const cardHTML = (id, o={}) => `<${o.btn?'button':'div'} class="card ${o.cls||''}" data-cid="${id}" ${o.btn?`data-id="${id}" aria-label="Play ${cardLabel(id)}"`:`title="${cardLabel(id)}"`}>${cardSVG(id)}</${o.btn?'button':'div'}>`;
 const backHTML = () => `<div class="card">${BACK}</div>`;
 
 // ===== app state =====
@@ -1544,7 +1585,7 @@ function avatarHTML(av0, size=28){
 const pAv = (pl, size=26) => avatarHTML(pl && pl.av ? pl.av : (pl && pl.bot ? { k:'p', i: (pl.name||'').length*5 % 12, c: (pl.name||'').charCodeAt(0) % 8 } : null), size);
 
 // ----- profile -----
-st.profile = (()=>{ try { const p = JSON.parse(ls('hp-profile')||'null'); if (p) return { name: String(p.name||'').slice(0,16), av: cleanAv(p.av), fr: Array.isArray(p.fr) ? p.fr.filter(x=>typeof x==='string' && x.length<80).slice(-80) : [] }; } catch(e){} return { name: st.me.name||'', av: { k:'p', i: Math.floor(Math.random()*12), c: Math.floor(Math.random()*8) }, fr: [] }; })();
+st.profile = (()=>{ try { const p = JSON.parse(ls('hp-profile')||'null'); if (p) return { name: String(p.name||'').slice(0,16), av: cleanAv(p.av), fr: Array.isArray(p.fr) ? p.fr.filter(x=>typeof x==='string' && x.length<80).slice(-80) : [], h: typeof p.h==='string' ? p.h : '' }; } catch(e){} return { name: st.me.name||'', av: { k:'p', i: Math.floor(Math.random()*12), c: Math.floor(Math.random()*8) }, fr: [], h: '' }; })();
 if (!st.me.name && st.profile.name) st.me.name = st.profile.name;
 st.profile.name = st.me.name || st.profile.name;
 const meP = () => ({ id: st.me.id, name: st.me.name || 'Player', uid: st.uid || null, av: st.profile.av });
@@ -1553,9 +1594,9 @@ function saveProfile(){
   st.profile.name = st.me.name;
   ls('hp-profile', JSON.stringify(st.profile));
   if (!st.db || !st.uid) return;
-  const sig = JSON.stringify([st.profile.name, st.profile.av, st.profile.fr]); if (sig === st.profSig) return; st.profSig = sig;
+  const sig = JSON.stringify([st.profile.name, st.profile.av, st.profile.fr, st.profile.h]); if (sig === st.profSig) return; st.profSig = sig;
   clearTimeout(profTimer);
-  profTimer = setTimeout(()=>{ st.db.doc('profiles/'+st.uid).set({ name: st.profile.name, av: st.profile.av, fr: st.profile.fr || [], at: Date.now() }).catch(()=>{ st.profSig = null; }); }, 600);
+  profTimer = setTimeout(()=>{ st.db.doc('profiles/'+st.uid).set({ name: st.profile.name, av: st.profile.av, fr: st.profile.fr || [], h: st.profile.h || '', at: Date.now() }).catch(()=>{ st.profSig = null; }); }, 600);
 }
 function profileCard(){
   const av = st.profile.av;
@@ -1586,6 +1627,8 @@ async function uploadPhoto(file){
 const weekId = () => { const d = new Date(); const day = (d.getDay()+6)%7; d.setDate(d.getDate()-day); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); };
 function roundOutcome(s, me){
   const r = s.result; if (!r || r.draw || r.winner == null) return null;
+  if (r.ff){ const o = roundOutcome({ ...s, result: { ...r, ff: null } }, me); if (!o) return o; const fo = r.ff.includes(me);
+    return { won: o.won && !fo, gain: fo ? Math.min(0, o.gain) : o.gain + ((r.adj||[])[me]||0) / (s.game==='mahjong' && s.v==='riichi' ? 1000 : 1), label: o.label }; }
   if (r.gain) return { won: r.winner===me && r.gain[me]>0, gain: r.gain[me], label: gname(s.game) };
   const won = r.winner === me;
   let total = r.total != null ? r.total : (r.pay||[]).reduce((a,b)=>a+b,0);
@@ -1597,65 +1640,179 @@ function roundOutcome(s, me){
   if (s.game==='mahjong' && r.w) { const V = MJ.VARIANTS[s.v]; label = `${V.name} mahjong · ${r.w.total} ${V.unit}${r.w.label?' '+r.w.label:''}`; }
   return { won, gain, label };
 }
+// ----- ranked: skill rating per game, season points across games -----
+const SEASON0 = Date.UTC(2026, 0, 5); // a Monday; seasons are 8-week blocks from here
+const seasonId = () => 'S' + (Math.floor((Date.now() - SEASON0) / (56 * 864e5)) + 1);
+const seasonEnds = () => { const n = Math.floor((Date.now() - SEASON0) / (56 * 864e5)) + 1; return new Date(SEASON0 + n * 56 * 864e5 - 864e5); };
+const TIERS = [[1400,'Jade','#3cc29a'],[1250,'Gold','#e2b04a'],[1100,'Silver','#c9d2de'],[0,'Bronze','#c98a54']];
+const tierOf = (v, dragon) => dragon ? ['Dragon','#e05a5a'] : TIERS.find(t => v >= t[0]).slice(1);
+const humansIn = s => s.players.filter(p => !p.bot);
+// each player's chip result for this round
+function gainsOf(s){
+  const r = s.result || {}; const n = s.players.length;
+  if (r.draw || r.winner == null) return Array(n).fill(0);
+  if (r.gain) return r.gain.slice();
+  const pay = r.pay || []; let total = r.total != null ? r.total : pay.reduce((a,b)=>a+b,0);
+  if (s.game==='mahjong') total += r.pot || 0;
+  return s.players.map((_, i) => i === r.winner ? total : -(pay[i] || 0));
+}
+const placeOf = (g, i) => 1 + g.filter(x => x > g[i]).length;
+// +1 / +2 season points for a big hand, by game
+function bigHandBonus(s, me){
+  const r = s.result || {}; if (r.draw) return 0;
+  if (s.game==='cpoker'){ if (r.nat && r.nat[me]) return 2; return (r.pairs||[]).some(x => x.note==='scoop' && ((x.i===me && x.v>0) || (x.j===me && x.v<0))) ? 1 : 0; }
+  if (r.winner !== me) return 0;
+  if (s.game==='mahjong' && r.w){ const t = r.w.total; const th = { hk:[7,10], my:[4,5], tw:[6,10], riichi:[6,11] }[s.v] || [99,99]; return t >= th[1] ? 2 : t >= th[0] ? 1 : 0; }
+  if (s.game==='gostop'){ const t = r.score ? r.score.total : 0; return (s.go && s.go[me] >= 3) || t >= 15 ? 2 : t >= 10 ? 1 : 0; }
+  if (s.game==='big2') return r.total >= 35 ? 2 : r.total >= 20 ? 1 : 0;
+  if (s.game==='rummy') return r.total >= 100 ? 2 : r.total >= 60 ? 1 : 0;
+  return 0;
+}
+const ratingOf = (uid, game) => { const d = st.lb.stats.find(x => x.id === uid); return d && d.r && d.r[game] ? d.r[game] : { v:1000, n:0 }; };
+// my new rating after a round, from my placing against every other human at the table
+function rateRound(s, me, places){
+  const mine = ratingOf(st.uid, s.game); const opp = s.players.map((p,i)=>({ p, i })).filter(x => x.i !== me && !x.p.bot);
+  if (!opp.length) return null;
+  let sum = 0;
+  for (const { p, i } of opp){
+    const rj = p.uid ? ratingOf(p.uid, s.game).v : 1000;
+    const E = 1 / (1 + Math.pow(10, (rj - mine.v) / 400));
+    const S = places[me] < places[i] ? 1 : places[me] > places[i] ? 0 : 0.5;
+    sum += S - E;
+  }
+  const K = mine.n < 10 ? 40 : 20;
+  return { v: Math.round(mine.v + K * sum / opp.length), n: mine.n + 1, d: Math.round(K * sum / opp.length) };
+}
+function seasonPts(s, me, g, places){
+  const n = s.players.length;
+  if (places[me] === 1 && g[me] > 0) return 3 + Math.min(2, bigHandBonus(s, me));
+  if ((places[me] === 2 && n >= 3) || g[me] >= 0) return 1 + (s.game==='cpoker' ? Math.min(2, bigHandBonus(s, me)) : 0);
+  return 0;
+}
+function addPts(d, game, pts){
+  const sid = seasonId(), wid = weekId();
+  if (!d.sp || d.sp.id !== sid) d.sp = { id: sid, g: {} }; d.sp.g[game] = (d.sp.g[game] || 0) + pts;
+  if (!d.wp || d.wp.id !== wid) d.wp = { id: wid, g: {} }; d.wp.g[game] = (d.wp.g[game] || 0) + pts;
+}
 async function recordStats(s){
   const me = myIdx(); if (me < 0 || !st.db || !st.uid || !s.rid) return;
-  const o = roundOutcome(s, me); if (!o) return;
+  const o = roundOutcome(s, me); const draw = !!(s.result && s.result.draw);
+  if (!o && !draw) return;
+  const ranked = humansIn(s).length >= 2;
   const ref = st.db.doc('stats/'+st.uid);
   try {
     const snap = await ref.get();
     const d = snap.exists ? JSON.parse(JSON.stringify(snap.data())) : {};
     if (d.lk === s.rid) return;
-    d.g = d.g || {}; const g = d.g[s.game] = d.g[s.game] || { p:0, w:0, c:0, best:0, bl:'', st:0, bs:0 };
-    g.p++; g.c = Math.round((g.c + o.gain)*10)/10;
-    if (o.won){ g.w++; g.st++; g.bs = Math.max(g.bs, g.st); if (o.gain > g.best){ g.best = o.gain; g.bl = o.label; } } else g.st = 0;
-    const wid = weekId(); if (!d.wk || d.wk.id !== wid) d.wk = { id: wid, g: {} };
-    const wg = d.wk.g[s.game] = d.wk.g[s.game] || { p:0, w:0, c:0 }; wg.p++; if (o.won) wg.w++; wg.c = Math.round((wg.c + o.gain)*10)/10;
+    if (o){
+      d.g = d.g || {}; const g = d.g[s.game] = d.g[s.game] || { p:0, w:0, c:0, best:0, bl:'', st:0, bs:0 };
+      g.p++; g.c = Math.round((g.c + o.gain)*10)/10;
+      if (o.won){ g.w++; g.st++; g.bs = Math.max(g.bs, g.st); if (o.gain > g.best){ g.best = o.gain; g.bl = o.label; } } else g.st = 0;
+      const wid = weekId(); if (!d.wk || d.wk.id !== wid) d.wk = { id: wid, g: {} };
+      const wg = d.wk.g[s.game] = d.wk.g[s.game] || { p:0, w:0, c:0 }; wg.p++; if (o.won) wg.w++; wg.c = Math.round((wg.c + o.gain)*10)/10;
+    }
+    if (ranked){
+      const g = gainsOf(s); const places = g.map((_, i) => placeOf(g, i));
+      const nr = rateRound(s, me, places);
+      if (nr){ d.r = d.r || {}; d.r[s.game] = { v: nr.v, n: nr.n }; st.lastRate = { rid: s.rid, d: nr.d, v: nr.v, game: s.game }; }
+      const pts = seasonPts(s, me, g, places); addPts(d, s.game, pts); st.lastPts = { rid: s.rid, pts };
+      if (st.view === 'game') render();
+    }
     d.lk = s.rid; d.at = Date.now();
     await ref.set(d);
   } catch(e){ console.warn('stats', e); }
 }
+// leaving a ranked round before it ends counts as last place
+async function recordLeave(s){
+  const me = myIdx(); if (me < 0 || !st.db || !st.uid || !s || !s.rid || s.phase === 'over' || humansIn(s).length < 2) return;
+  try {
+    const ref = st.db.doc('stats/'+st.uid); const snap = await ref.get();
+    const d = snap.exists ? JSON.parse(JSON.stringify(snap.data())) : {};
+    if (d.lk === s.rid) return;
+    const places = s.players.map((_, i) => i === me ? s.players.length : 1);
+    const nr = rateRound(s, me, places);
+    if (nr){ d.r = d.r || {}; d.r[s.game] = { v: nr.v, n: nr.n }; }
+    addPts(d, s.game, 0);
+    const g = (d.g = d.g || {})[s.game]; if (g) g.st = 0;
+    d.lk = s.rid; d.at = Date.now(); await ref.set(d);
+  } catch(e){}
+}
+function rateNote(s){
+  const lr = st.lastRate && st.lastRate.rid === s.rid ? st.lastRate : null, lp = st.lastPts && st.lastPts.rid === s.rid ? st.lastPts : null;
+  if (!lr && !lp) return humansIn(s).length < 2 && s.phase === 'over' ? '<p class="small muted ratenote">Practice round: only games with 2 or more people count for rating and season points.</p>' : '';
+  return `<p class="small ratenote">${lr ? `Rating ${lr.d >= 0 ? '+' : ''}${lr.d} → <b>${lr.v}</b>` : ''}${lr && lp ? ' · ' : ''}${lp ? `<b>+${lp.pts}</b> season point${lp.pts===1?'':'s'}` : ''}</p>`;
+}
 
 // ----- leaderboards -----
-st.lb = { game:'all', type:'earn', stats:[], profiles:{}, loaded:false };
-const LBT = [['earn','Top earners'],['week','This week'],['rate','Win rate'],['best','Biggest hand'],['streak','Win streak']];
+st.lb = { game:'all', type:'rating', fame:'best', stats:[], profiles:{}, loaded:false };
+const LBT = [['rating','Rating'],['week','This week'],['season','This season'],['fame','Hall of Fame']];
+const FAME = [['best','Biggest hand'],['streak','Longest streak'],['rounds','Most rounds'],['mastered','Games mastered']];
 function lbSubscribe(){
   if (!st.db || st.lbSub) return; st.lbSub = true;
   st.db.collection('stats').onSnapshot(snap=>{ st.lb.stats = snap.docs.map(d=>({ id:d.id, ...d.data() })); st.lb.loaded = true; if (st.view==='lobby') render(); }, ()=>{});
-  st.db.collection('profiles').onSnapshot(snap=>{ const m = {}; snap.docs.forEach(d=>{ const x = d.data(); m[d.id] = { name: String(x.name||'Player').slice(0,16), av: cleanAv(x.av) }; if (d.id===st.uid && !st.frMerged && Array.isArray(x.fr)){ st.frMerged = true; const add = x.fr.filter(u=>typeof u==='string' && !st.profile.fr.includes(u)); if (add.length){ st.profile.fr = [...st.profile.fr, ...add].slice(-80); ls('hp-profile', JSON.stringify(st.profile)); } } }); st.lb.profiles = m; if (st.view==='lobby') render(); }, ()=>{});
+  st.db.collection('profiles').onSnapshot(snap=>{ const m = {}; snap.docs.forEach(d=>{ const x = d.data(); m[d.id] = { name: String(x.name||'Player').slice(0,16), av: cleanAv(x.av), h: typeof x.h==='string' && /^[a-z0-9_]{3,15}$/.test(x.h) ? x.h : '' }; if (d.id===st.uid && !st.frMerged && Array.isArray(x.fr)){ st.frMerged = true; const add = x.fr.filter(u=>typeof u==='string' && !st.profile.fr.includes(u)); if (add.length){ st.profile.fr = [...st.profile.fr, ...add].slice(-80); ls('hp-profile', JSON.stringify(st.profile)); } } }); st.lb.profiles = m; if (st.view==='lobby') render(); }, ()=>{});
+}
+// Dragon = top 1% of qualified players in a game, with at least 1400
+function dragonSet(game){
+  const q = st.lb.stats.filter(d => d.r && d.r[game] && d.r[game].n >= 10).sort((a,b) => b.r[game].v - a.r[game].v);
+  const k = Math.max(1, Math.ceil(q.length / 100)); return new Set(q.slice(0, k).filter(d => d.r[game].v >= 1400).map(d => d.id));
 }
 function lbRows(){
-  const { game, type } = st.lb; const wid = weekId(); const rows = [];
+  const { game, type } = st.lb; const wid = weekId(), sid = seasonId(); const rows = [];
   const fr = st.lb.scope==='friends' ? new Set([...(st.profile.fr||[]), st.uid]) : null;
+  const games = GAMES.filter(g=>g.ready).map(g=>g.id); const keysOf = o => game==='all' ? Object.keys(o||{}) : [game];
+  const dragons = {}; games.forEach(g => dragons[g] = dragonSet(g));
   for (const d of st.lb.stats){
     if (fr && !fr.has(d.id)) continue;
-    const gs0 = d.g || {}; const keys = game==='all' ? Object.keys(gs0) : [game];
-    const agg = { p:0, w:0, c:0, best:0, bl:'', bs:0 };
-    keys.forEach(k=>{ const g = gs0[k]; if (!g) return; agg.p+=+g.p||0; agg.w+=+g.w||0; agg.c+=+g.c||0; if ((+g.best||0) > agg.best){ agg.best=+g.best; agg.bl=String(g.bl||''); } agg.bs=Math.max(agg.bs, +g.bs||0); });
-    const wk = { p:0, w:0, c:0 };
-    if (d.wk && d.wk.id===wid) (game==='all'?Object.keys(d.wk.g||{}):[game]).forEach(k=>{ const g=(d.wk.g||{})[k]; if (g){ wk.p+=+g.p||0; wk.w+=+g.w||0; wk.c+=+g.c||0; } });
     const prof = st.lb.profiles[d.id] || { name:'Player', av:null };
-    let v, sub, show = true;
-    if (type==='earn'){ v = agg.c; sub = `${agg.p} round${agg.p===1?'':'s'}`; show = agg.p>0; }
-    else if (type==='week'){ v = wk.c; sub = `${wk.p} round${wk.p===1?'':'s'} this week`; show = wk.p>0; }
-    else if (type==='rate'){ v = agg.p ? agg.w/agg.p : 0; sub = `${agg.w} of ${agg.p} rounds`; show = agg.p>=10; }
-    else if (type==='best'){ v = agg.best; sub = agg.bl; show = agg.best>0; }
-    else { v = agg.bs; sub = `${agg.p} round${agg.p===1?'':'s'}`; show = agg.bs>0; }
-    if (show) rows.push({ id:d.id, prof, v, sub });
+    let v, sub, show = true, badge = null;
+    if (type==='rating'){
+      const cand = (game==='all' ? games : [game]).map(g => ({ g, r: d.r && d.r[g] })).filter(x => x.r && x.r.n >= 10).sort((a,b) => b.r.v - a.r.v);
+      if (!cand.length) continue; const top = cand[0];
+      v = top.r.v; sub = `${game==='all' ? gname(top.g) + ' · ' : ''}${top.r.n} rated rounds`; badge = tierOf(v, dragons[top.g].has(d.id));
+    } else if (type==='week' || type==='season'){
+      const src = type==='week' ? (d.wp && d.wp.id===wid ? d.wp.g : null) : (d.sp && d.sp.id===sid ? d.sp.g : null);
+      if (!src) continue; v = keysOf(src).reduce((a,k)=>a + (+src[k]||0), 0); sub = type==='week' ? 'this week' : 'this season'; show = keysOf(src).some(k => src[k] != null);
+    } else {
+      const gs0 = d.g || {}; const agg = { p:0, best:0, bl:'', bs:0 };
+      keysOf(gs0).forEach(k=>{ const g = gs0[k]; if (!g) return; agg.p += +g.p||0; if ((+g.best||0) > agg.best){ agg.best = +g.best; agg.bl = String(g.bl||''); } agg.bs = Math.max(agg.bs, +g.bs||0); });
+      const f = st.lb.fame;
+      if (f==='best'){ v = agg.best; sub = agg.bl; show = agg.best > 0; }
+      else if (f==='streak'){ v = agg.bs; sub = `${agg.p} rounds played`; show = agg.bs > 0; }
+      else if (f==='rounds'){ v = agg.p; sub = 'all games'; show = agg.p > 0; }
+      else { const m = games.filter(g => d.r && d.r[g] && d.r[g].n >= 10 && d.r[g].v >= 1250); v = m.length; sub = m.map(gname).join(', ') || 'Gold or higher in a game'; show = v > 0; }
+    }
+    if (show) rows.push({ id:d.id, prof, v, sub, badge });
   }
   rows.sort((a,b)=>b.v-a.v);
   return rows.slice(0, 25);
 }
+function myRankCard(){
+  if (!st.db || !st.uid || !st.lb.loaded) return '';
+  const d = st.lb.stats.find(x => x.id === st.uid) || {}; const games = GAMES.filter(g=>g.ready).map(g=>g.id);
+  const chips = games.map(g => { const r = d.r && d.r[g]; if (!r) return `<span class="rkc muted">${gname(g)}: unrated</span>`;
+    if (r.n < 10) return `<span class="rkc">${gname(g)}: ${r.v} <span class="muted">(${10 - r.n} more to place)</span></span>`;
+    const t = tierOf(r.v, dragonSet(g).has(st.uid)); return `<span class="rkc"><i class="tier" style="--tc:${t[1]}">${t[0]}</i> ${gname(g)} ${r.v}</span>`; }).join('');
+  const sp = d.sp && d.sp.id === seasonId() ? Object.values(d.sp.g||{}).reduce((a,b)=>a+b,0) : 0;
+  const ends = seasonEnds().toLocaleDateString(undefined, { day:'numeric', month:'short' });
+  return `<div class="myrank"><div class="small"><b>Season ${seasonId().slice(1)}</b> · ends ${esc(ends)} · you have <b>${sp}</b> season point${sp===1?'':'s'}</div><div class="rks">${chips}</div></div>`;
+}
 function lbHTML(){
-  const rows = st.db ? lbRows() : [];
-  const fmt = v => st.lb.type==='rate' ? Math.round(v*100)+'%' : st.lb.type==='streak' ? v+' in a row' : (v>0&&st.lb.type!=='best'?'+':'')+(Math.round(v*10)/10).toLocaleString()+' chips';
-  const empty = st.db && st.lb.loaded && st.lb.scope==='friends' && !(st.profile.fr||[]).length ? 'No friends yet. Tap + Friend next to someone on the Everyone board or in a game room.' : !st.db ? 'Leaderboards switch on once you are signed in to this page.' : !st.lb.loaded ? 'Loading…' : st.lb.type==='rate' ? 'Win rate shows players with at least 10 rounds.' : 'No results yet. Finish a round to get on the board.';
+  const rows = st.db ? lbRows() : []; const T = st.lb.type, F = st.lb.fame;
+  const fmt = v => T==='rating' ? String(v) : T==='fame' ? (F==='best' ? (v>0?'+':'')+(Math.round(v*10)/10).toLocaleString()+' chips' : F==='streak' ? v+' in a row' : F==='rounds' ? v.toLocaleString()+' rounds' : v+' game'+(v===1?'':'s')) : v+' pts';
+  const empty = st.db && st.lb.loaded && st.lb.scope==='friends' && !(st.profile.fr||[]).length ? 'No friends yet. Add friends by username in the Friends box above.' : !st.db ? 'Leaderboards switch on once you are signed in to this page.' : !st.lb.loaded ? 'Loading…' : T==='rating' ? 'Ratings show after 10 rated rounds in a game. Rated rounds need at least 2 people at the table.' : T==='fame' ? 'No results yet. Finish a round to get on the board.' : 'No season points yet. Play a round with at least one other person.';
+  const help = T==='rating' ? 'Skill rating per game, from 1,000. Beat stronger players to climb faster. Bronze, Silver from 1,100, Gold from 1,250, Jade from 1,400, Dragon for the top 1%.'
+    : T==='fame' ? 'All-time records. Every finished round counts here, including practice.'
+    : 'Win a round: 3 pts (+1 or +2 for a big hand). Second place or breaking even: 1 pt. Only rounds with at least 2 people count. Leaving mid-round counts as last place.';
   return `<section class="panel lb" style="margin-top:24px" aria-label="Leaderboards">
     <div class="top" style="margin-bottom:6px"><h2>Leaderboards</h2>
       <div class="row lbg">${[['all','All games'],...GAMES.filter(g=>g.ready).map(g=>[g.id,g.name])].map(([k,n])=>`<button class="btn small" data-lbg="${k}" aria-pressed="${st.lb.game===k}">${n}</button>`).join('')}</div></div>
+    ${myRankCard()}
     <div class="row lbs">${[['all','Everyone'],['friends','Friends']].map(([k,n])=>`<button class="btn small" data-lbs="${k}" aria-pressed="${st.lb.scope===k}">${n}${k==='friends'&&st.profile.fr.length?' ('+st.profile.fr.length+')':''}</button>`).join('')}</div>
-    <div class="row lbt" role="tablist">${LBT.map(([k,n])=>`<button class="tab" role="tab" data-lbt="${k}" aria-selected="${st.lb.type===k}">${n}</button>`).join('')}</div>
-    ${rows.length ? `<ol class="lbl">${rows.map((r,i)=>`<li class="${r.id===st.uid?'me':''}"><span class="pos${i<3?' top'+i:''}">${i+1}</span>${avatarHTML(r.prof.av,36)}<span class="who"><b>${esc(r.prof.name)}${r.id===st.uid?' (you)':''}</b><span class="small muted">${esc(r.sub)}</span></span>${friendBtn(r.id)}<span class="val">${esc(fmt(r.v))}</span></li>`).join('')}</ol>` : `<p class="muted">${empty}</p>`}
-    <p class="small muted" style="margin:10px 0 0">Every finished round counts, including games against the computer. Chips from Riichi count as 1 per 1,000 points.</p>
+    <div class="row lbt" role="tablist">${LBT.map(([k,n])=>`<button class="tab" role="tab" data-lbt="${k}" aria-selected="${T===k}">${n}</button>`).join('')}</div>
+    ${T==='fame' ? `<div class="row lbf">${FAME.map(([k,n])=>`<button class="btn small" data-lbf="${k}" aria-pressed="${F===k}">${n}</button>`).join('')}</div>` : ''}
+    ${rows.length ? `<ol class="lbl">${rows.map((r,i)=>`<li class="${r.id===st.uid?'me':''}"><span class="pos${i<3?' top'+i:''}">${i+1}</span>${avatarHTML(r.prof.av,36)}<span class="who"><b>${esc(r.prof.name)}${r.id===st.uid?' (you)':''}${r.badge?` <i class="tier" style="--tc:${r.badge[1]}">${r.badge[0]}</i>`:''}</b><span class="small muted">${esc(r.sub)}</span></span>${friendBtn(r.id)}<span class="val">${esc(fmt(r.v))}</span></li>`).join('')}</ol>` : `<p class="muted">${empty}</p>`}
+    <p class="small muted" style="margin:10px 0 0">${help}</p>
   </section>`;
 }
 function profBind(on){
@@ -1666,6 +1823,7 @@ function profBind(on){
   on('#nm','change',()=>{ saveName(); saveProfile(); });
   on('[data-lbg]','click',e=>{ st.lb.game = e.currentTarget.dataset.lbg; saveName(); render(); });
   on('[data-lbt]','click',e=>{ st.lb.type = e.currentTarget.dataset.lbt; saveName(); render(); });
+  on('[data-lbf]','click',e=>{ st.lb.fame = e.currentTarget.dataset.lbf; saveName(); render(); });
 }
 
 // ===== Extras: sound effects, room chat, turn timer, friends =====
@@ -1759,7 +1917,7 @@ function fxState(s){
     } else {
       const fx = flashSfx(s);
       const call = s.game==='mahjong' && /^(pung|kong|chow|mjwin)$/.test(fx||'');
-      if (!call){ sfx(play); if (s.game==='gostop') sfx('hwatu', .22); }
+      if (!call && !(s.game==='gostop' && !reduceMotion())){ sfx(play); if (s.game==='gostop') sfx('hwatu', .22); }
       if (fx) sfx(fx, call ? 0 : .15);
       if (fx && fx!=='chip' && fx!=='oops') sayCall(s.flash);
     }
@@ -1872,43 +2030,84 @@ function deciders(s){
   const p = s.players[s.turn]; return p && !p.bot ? [s.turn] : [];
 }
 const timerSecs = s => !s || !s.timer ? 0 : s.game==='cpoker' ? s.timer*4 : s.timer;
+const BANK = window.HP_BANKTEST || 30; // extra seconds per player per round, used up before the default move
+const bankOf = (s, i) => s.game==='cpoker' ? 0 : (s.bank && s.bank[i] != null ? s.bank[i] : BANK);
+// called when a player moves: take any time over the limit out of their bank
+function bankSpend(prev, next){
+  if (!prev || !next || !prev.timer || prev.game==='cpoker' || prev.phase==='over') return;
+  const me = myIdx(); if (me < 0 || prev.turn !== me || timerKey(prev) !== st.tseen.key) return;
+  const over = (Date.now() - st.tseen.at)/1000 - timerSecs(prev); if (over <= 0) return;
+  next.bank = (prev.bank || prev.players.map(()=>BANK)).slice(); next.bank[me] = Math.max(0, Math.round((bankOf(prev, me) - over)*10)/10);
+}
 const timerKey = s => s.game==='cpoker' ? s.rid : s.rid + ':' + s.seq;
 function timerTick(){
   const bar = $('#tbar'); if (!bar) return;
   const s = st.view==='game' ? gs() : null; const T = timerSecs(s); const ds = deciders(s);
   if (!s || !T || !ds.length){ bar.hidden = true; return; }
   const k = timerKey(s); if (st.tseen.key !== k) st.tseen = { key:k, at:Date.now(), fired:false, ticked:-1 };
-  const left = T - (Date.now() - st.tseen.at)/1000; const me = myIdx(); const mine = ds.includes(me);
-  bar.hidden = false; bar.classList.toggle('low', left <= 3); bar.classList.toggle('mine', mine);
-  bar.querySelector('.tfill').style.width = Math.max(0, Math.min(100, left/T*100)) + '%';
+  const left0 = T - (Date.now() - st.tseen.at)/1000; const me = myIdx(); const mine = ds.includes(me);
+  const B = bankOf(s, ds[0]); const inBank = left0 <= 0 && B > 0; const left = inBank ? B + left0 : left0; const full = inBank ? B : T;
+  bar.hidden = false; bar.classList.toggle('low', left <= 3); bar.classList.toggle('mine', mine); bar.classList.toggle('bank', inBank);
+  bar.querySelector('.tfill').style.width = Math.max(0, Math.min(100, left/full*100)) + '%';
   const who = mine ? (s.game==='cpoker' ? 'Time to set your hands' : 'Your turn') : ds.map(i=>s.players[i].name).join(', ');
-  bar.querySelector('.tlab').textContent = `${who} · ${Math.max(0, Math.ceil(left))}s`;
-  if (mine && left <= 3 && left > 0 && Math.ceil(left) !== st.tseen.ticked){ st.tseen.ticked = Math.ceil(left); sfx(st.tseen.ticked===1 ? 'tick1' : 'tick'); }
-  if (left <= -1 && !st.tseen.fired && isHost()){ st.tseen.fired = true; timeoutAct(s, ds); }
+  bar.querySelector('.tlab').textContent = inBank ? `${who} · time bank ${Math.max(0, Math.ceil(left))}s` : `${who} · ${Math.max(0, Math.ceil(left))}s${B>0&&mine?` (+${Math.ceil(B)}s bank)`:''}`;
+  const endsNow = inBank || B <= 0;
+  if (mine && endsNow && left <= 3 && left > 0 && Math.ceil(left) !== st.tseen.ticked){ st.tseen.ticked = Math.ceil(left); sfx(st.tseen.ticked===1 ? 'tick1' : 'tick'); }
+  if (endsNow && left <= -1 && !st.tseen.fired && isHost()){ st.tseen.fired = true; timeoutAct(s, ds); }
 }
 setInterval(timerTick, 250);
+// time-outs: Big Two passes, Tile Rummy draws a tile; elsewhere the computer moves and that player gets no winnings this round
+function markForfeit(s, i){
+  if (!s.ff) s.ff = []; if (!s.ff.includes(i)){ s.ff.push(i); if (!s.ffc) s.ffc = JSON.parse(JSON.stringify(s.chips || [])); }
+}
 async function timeoutAct(s0, ds){
   const cur = gs(); if (!cur || timerKey(cur) !== timerKey(s0)) return;
-  const E = ENG[cur.game]; let s = cur; const names = [];
+  const E = ENG[cur.game]; let s = cur;
   try {
     if (cur.game==='cpoker'){
+      const names = [];
       for (const i of ds){
         if (s.sets[i]) continue; const sub = (st.cpSubs||{})[s.players[i].id];
         if (sub && sub.rid===s.rid) continue;
-        s = CP.apply(s, i, CP.bot(s, i)); names.push(s.players[i].name);
+        s = CP.apply(s, i, { t:'foul' }); names.push(s.players[i].name);
       }
       if (!names.length) return;
-      s.log.push(names.join(', ') + ' ran out of time, so the computer arranged their hands.');
     } else {
-      const i = cur.turn; let how = 'the computer played for them';
-      if ((cur.game==='big2' && cur.cur) || (cur.game==='mahjong' && cur.phase==='claim')){
-        try { s = E.apply(cur, i, { t:'pass' }); how = 'they passed'; } catch(e){ s = null; }
-      } else s = null;
-      if (!s) s = E.apply(cur, i, E.bot(cur, i));
+      const i = cur.turn; const h = cur.hands[i] || []; let a, how;
+      if (cur.game==='big2'){ if (cur.cur){ a = { t:'pass' }; how = 'they passed'; } else { a = { t:'play', ids:[Math.min(...h)] }; how = 'their lowest card was played (a lead cannot pass)'; } }
+      else if (cur.game==='rummy'){ a = { t:'draw' }; how = 'they drew a tile'; }
+      else if (cur.game==='mahjong'){
+        if (cur.phase==='claim'){ a = { t:'pass' }; how = 'they passed'; }
+        else { const id = cur.drew && h.includes(cur.drawn) ? cur.drawn : h.at(-1); a = { t:'discard', id }; how = 'the tile they drew was discarded'; }
+      } else if (cur.game==='gostop'){
+        if (cur.phase==='gostop'){ a = { t:'stop' }; how = 'they called Stop'; }
+        else if (cur.phase==='choose'){ a = { t:'pick', id: cur.pend.opts[0] }; how = 'the first matching card was taken'; }
+        else { a = { t:'play', id: h[0] }; how = 'their first card was played'; }
+      }
+      s = E.apply(cur, i, a);
       s.log.push(cur.players[i].name + ' ran out of time, so ' + how + '.');
+      s.bank = (cur.bank || cur.players.map(()=>BANK)).slice(); s.bank[i] = 0;
     }
   } catch(e){ console.warn('timeout', e); return; }
   await commit(s);
+}
+// at the end of a round, a player who timed out keeps their losses but gives back any winnings
+function settleForfeit(s){
+  if (!s || s.phase!=='over' || !s.ff || !s.ff.length || s.ffDone || !s.ffc || !s.chips) return s;
+  s.ffDone = true; const n = s.chips.length; const adj = Array(n).fill(0);
+  const delta = s.chips.map((c,i)=>c - (s.ffc[i]||0));
+  for (const f of s.ff){
+    if (delta[f] <= 0) continue;
+    const amt = delta[f]; adj[f] -= amt;
+    const losers = delta.map((d,i)=>({ d, i })).filter(x=>x.d < 0 && !s.ff.includes(x.i));
+    const L = losers.reduce((a,x)=>a - x.d, 0); let left = amt;
+    losers.forEach((x,k)=>{ const g = k===losers.length-1 ? left : Math.round(amt * (-x.d) / L); adj[x.i] += g; left -= g; });
+    if (s.log) s.log.push(s.players[f].name + ' ran out of time earlier, so their winnings this round go back to the other players.');
+    s.flash = 'No points for ' + s.players[f].name;
+  }
+  s.chips = s.chips.map((c,i)=>c + adj[i]);
+  if (s.result){ s.result.ff = s.ff.slice(); s.result.adj = adj; }
+  return s;
 }
 function timerPicker(){
   const r = st.room || {}; const host = r.host === st.me.id; const t = r.timer || 0;
@@ -1935,6 +2134,14 @@ function seatsPicker(){
   return `<div class="row" style="margin:0 0 10px;align-items:center"><span class="small muted">Seats</span>${opts.map(k=>`<button class="btn small" data-rseats="${k}" aria-pressed="${(r.seats||3)===k}" ${k<n?'disabled':''}>${k}</button>`).join('')}</div>`;
 }
 
+// Go-Stop jokers: off, or one per player (2 for 2 players, 3 for 3)
+st.jokerArt = 'fan';
+function jokerPicker(){
+  const r = st.room || {}; if (r.game !== 'gostop') return '';
+  const host = r.host === st.me.id; const n = (r.seats || 3);
+  const btn = (v, t) => `<button class="btn small" data-jk="${v}" aria-pressed="${!!r.jokers === v}" ${host?'':'disabled'}>${t}</button>`;
+  return `<div class="row" style="margin:0 0 10px;align-items:center"><span class="small muted">Jokers</span>${btn(false,'Off')}${btn(true,'On')}<span class="small muted">${r.jokers ? `One joker per player. A joker counts as 2 junk; play it to draw a card and go again.` : 'Standard 48-card deck.'}</span></div>`;
+}
 // ----- friends -----
 st.lb.scope = ls('hp-lbscope') || 'all';
 if (!Array.isArray(st.profile.fr)) st.profile.fr = [];
@@ -1944,7 +2151,9 @@ function toggleFriend(uid){
   st.profile.fr = isFriend(uid) ? st.profile.fr.filter(x=>x!==uid) : [...st.profile.fr, uid].slice(-80);
   saveProfile(); render();
 }
-const friendBtn = uid => !uid || !st.uid || uid===st.uid ? '' : `<button class="btn small frb" data-fr="${esc(uid)}" aria-pressed="${isFriend(uid)}">${isFriend(uid)?'✓ Friend':'+ Friend'}</button>`;
+const friendBtn = uid => !uid || !st.uid || uid===st.uid ? '' : isFriend(uid) ? `<span class="small frb ok">✓ Friend</span>`
+  : (typeof reqOut==='function' && reqOut(uid)) ? `<span class="small muted frb">Requested</span>`
+  : `<button class="btn small frb" data-fr="${esc(uid)}">${(typeof reqIn==='function' && reqIn(uid)) ? 'Accept friend' : '+ Add friend'}</button>`;
 
 function extrasRender(){
   chatPlace(); chatWatch(); dockUpdate();
@@ -1953,11 +2162,343 @@ function extrasRender(){
 function extrasBind(on){
   on('#guidelobby','click',()=>{ saveName(); guideOpen(st.game); });
   on('[data-rseats]','click',e=>{ const k = +e.currentTarget.dataset.rseats; if (st.room) st.room.seats = k; render(); hostSet({ seats: k }); });
+  on('[data-jk]','click',e=>{ const v = e.currentTarget.dataset.jk === 'true'; if (st.room) st.room.jokers = v; render(); hostSet({ jokers: v }); });
   on('[data-timer]','click',e=>{ const n = +e.currentTarget.dataset.timer; if (st.room) st.room.timer = n; render(); hostSet({ timer: n }); });
   on('[data-lvl]','click',e=>{ const v = e.currentTarget.dataset.lvl; st.level = v; ls('hp-level', v); if (st.view==='wait' && st.room && st.room.host===st.me.id){ st.room.level = v; render(); hostSet({ level: v }); } else { saveName(); render(); } });
-  on('[data-fr]','click',e=>{ e.stopPropagation(); toggleFriend(e.currentTarget.dataset.fr); });
+  on('[data-fr]','click',e=>{ e.stopPropagation(); sendReq(e.currentTarget.dataset.fr); });
   on('[data-lbs]','click',e=>{ st.lb.scope = e.currentTarget.dataset.lbs; ls('hp-lbscope', st.lb.scope); saveName(); render(); });
 }
+
+// ===== Social (v1.2): sign-in, @usernames, friend requests, quick match with strangers =====
+
+// ----- account (standalone site only) -----
+st.acct = { guest: true, name: '', email: '', busy: false, msg: '' };
+async function acctLoad(){
+  if (!window.HP_AUTH) return;
+  try { const i = await window.HP_AUTH.info(); Object.assign(st.acct, i); } catch(e){}
+  if (st.view === 'lobby') render();
+}
+async function acctGoogle(){
+  st.acct.busy = true; st.acct.msg = ''; render();
+  try {
+    const r = await window.HP_AUTH.google();
+    if (r.switched) ls('hp-profile', ''); // a different account: its own profile comes from the server
+    location.reload();
+  } catch(e){
+    st.acct.busy = false;
+    const c = e && e.code || '';
+    st.acct.msg = c.includes('popup-closed') || c.includes('cancelled') ? 'Sign-in was cancelled.' : c.includes('popup-blocked') ? 'Your browser blocked the sign-in window. Allow pop-ups for this site and try again.' : c.includes('unauthorized-domain') || c.includes('operation-not-allowed') ? 'Google sign-in is not switched on for this site yet.' : 'Could not sign in. Try again.';
+    render();
+  }
+}
+async function acctSignOut(){
+  try { await window.HP_AUTH.signOut(); } catch(e){}
+  ls('hp-profile', ''); ls('hp-uid', ''); try { sessionStorage.clear(); } catch(e){}
+  location.reload();
+}
+function acctHTML(){
+  if (!window.HP_AUTH) return '';
+  const a = st.acct;
+  return `<div class="acct row">${a.guest
+    ? `<span class="small muted">Playing as a guest. Sign in to keep your friends and stats on every device.</span><button class="btn small" id="gsign" ${a.busy?'disabled':''}>${GICON} Sign in with Google</button>`
+    : `<span class="small muted">Signed in as <b>${esc(a.name || a.email)}</b></span><button class="btn small" id="gout">Sign out</button>`}
+    ${a.msg?`<span class="small err">${esc(a.msg)}</span>`:''}</div>`;
+}
+const GICON = '<svg width="14" height="14" viewBox="0 0 48 48" aria-hidden="true" style="vertical-align:-2px;margin-right:4px"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34.1 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34.1 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>';
+
+// when this device switches to another account, take that account's profile from the server
+async function acctSync(){
+  if (!st.db || !st.uid) return;
+  if (ls('hp-uid') === st.uid) return;
+  try {
+    const s = await st.db.doc('profiles/'+st.uid).get();
+    if (s.exists){ const x = s.data();
+      st.profile = { name: String(x.name||'').slice(0,16), av: cleanAv(x.av), fr: Array.isArray(x.fr) ? x.fr.filter(u=>typeof u==='string').slice(-80) : [], h: typeof x.h==='string' ? x.h : '' };
+      if (st.profile.name){ st.me.name = st.profile.name; ls('hp-name', st.profile.name); }
+      ls('hp-profile', JSON.stringify(st.profile)); st.profSig = null;
+    } else if (ls('hp-uid')) { st.profile.fr = []; st.profile.h = ''; }
+    ls('hp-uid', st.uid);
+  } catch(e){}
+}
+
+// ----- @username -----
+const HANDLE_RE = /^[a-z0-9_]{3,15}$/;
+function handleHTML(){
+  if (!st.db || !st.uid) return '';
+  const h = st.profile.h || '';
+  return `<div class="row hrow"><label class="small muted" for="hin">Username</label><span class="hat">@</span><input id="hin" maxlength="15" value="${esc(st.hEdit ?? h)}" placeholder="pick one so friends can find you" autocomplete="off" spellcheck="false">
+    <button class="btn small" id="hsave" ${st.hBusy?'disabled':''}>${h?'Change':'Save'}</button><span class="small ${st.hErr?'err':'muted'}">${esc(st.hMsg||'')}</span></div>`;
+}
+async function claimHandle(){
+  const v = String($('#hin')?.value||'').trim().toLowerCase().replace(/^@/,'');
+  st.hEdit = v; st.hErr = false;
+  if (v === st.profile.h){ st.hMsg = 'That is already your username.'; return render(); }
+  if (!HANDLE_RE.test(v)){ st.hErr = true; st.hMsg = 'Use 3 to 15 letters, numbers or _.'; return render(); }
+  st.hBusy = true; st.hMsg = 'Checking…'; render();
+  try {
+    const ref = st.db.doc('handles/'+v); const s = await ref.get();
+    if (s.exists && s.data().uid !== st.uid){ st.hErr = true; st.hMsg = '@'+v+' is taken. Try another.'; }
+    else {
+      if (!s.exists) await ref.set({ uid: st.uid });
+      const old = st.profile.h; st.profile.h = v; st.profSig = null; saveProfile();
+      if (old && old !== v) st.db.doc('handles/'+old).delete().catch(()=>{});
+      st.hEdit = null; st.hMsg = 'Saved. Friends can find you as @'+v+'.';
+    }
+  } catch(e){ st.hErr = true; st.hMsg = 'That username is taken or could not be saved.'; }
+  st.hBusy = false; render();
+}
+
+// ----- friend requests -----
+// freq/<to>__<from> = { from, to, fn, st:'p' (pending) | 'ok' (accepted) }
+st.fq = { inc: [], out: [], msg: '', err: false };
+function qMine(col, field, val, cb){
+  const c = st.db.collection(col);
+  if (typeof c.where === 'function') return c.where(field, '==', val).onSnapshot(cb, ()=>{});
+  return c.onSnapshot(snap => cb({ docs: snap.docs.filter(d => (d.data()||{})[field] === val) }), ()=>{});
+}
+function frWatch(){
+  if (!st.db || !st.uid || st.fqSub) return; st.fqSub = true;
+  qMine('freq', 'to', st.uid, snap => {
+    st.fq.inc = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(r => r.st === 'p' && !isFriend(r.from));
+    // they accepted a request I sent earlier the other way round
+    snap.docs.forEach(d => { const r = d.data(); if (r.st === 'p' && isFriend(r.from)) st.db.doc('freq/'+d.id).set({ ...r, st:'ok' }).catch(()=>{}); });
+    if (st.view === 'lobby' || st.view === 'wait') render(); else dockUpdate();
+  });
+  qMine('freq', 'from', st.uid, snap => {
+    const out = []; let changed = false;
+    snap.docs.forEach(d => { const r = d.data();
+      if (r.st === 'ok'){ if (!isFriend(r.to)){ st.profile.fr = [...st.profile.fr, r.to].slice(-80); changed = true; } st.db.doc('freq/'+d.id).delete().catch(()=>{}); }
+      else out.push({ id: d.id, ...r }); });
+    st.fq.out = out;
+    if (changed){ saveProfile(); st.fq.msg = ''; }
+    if (st.view === 'lobby' || st.view === 'wait') render();
+  });
+}
+const reqOut = uid => st.fq.out.some(r => r.to === uid);
+const reqIn = uid => st.fq.inc.find(r => r.from === uid);
+async function sendReq(uid){
+  if (!uid || uid === st.uid || isFriend(uid)) return;
+  const inc = reqIn(uid); if (inc) return acceptReq(inc.id);
+  st.fq.out = [...st.fq.out, { id: uid+'__'+st.uid, from: st.uid, to: uid, st:'p' }]; render();
+  try { await st.db.doc('freq/'+uid+'__'+st.uid).set({ from: st.uid, to: uid, fn: (st.me.name||'Player').slice(0,16), st: 'p' }); }
+  catch(e){ st.fq.out = st.fq.out.filter(r => r.to !== uid); st.fq.err = true; st.fq.msg = 'Could not send the request.'; render(); }
+}
+async function acceptReq(id){
+  const r = st.fq.inc.find(x => x.id === id); if (!r) return;
+  st.profile.fr = [...st.profile.fr.filter(u => u !== r.from), r.from].slice(-80); saveProfile();
+  st.fq.inc = st.fq.inc.filter(x => x.id !== id); render();
+  try { await st.db.doc('freq/'+id).set({ from: r.from, to: r.to, fn: r.fn || '', st: 'ok' }); } catch(e){}
+}
+async function declineReq(id){ st.fq.inc = st.fq.inc.filter(x => x.id !== id); render(); try { await st.db.doc('freq/'+id).delete(); } catch(e){} }
+async function cancelReq(uid){ st.fq.out = st.fq.out.filter(r => r.to !== uid); render(); try { await st.db.doc('freq/'+uid+'__'+st.uid).delete(); } catch(e){} }
+function unfriend(uid){ st.profile.fr = st.profile.fr.filter(x => x !== uid); saveProfile(); render(); }
+async function findFriend(){
+  const v = String($('#fsearch')?.value||'').trim().toLowerCase().replace(/^@/,''); st.fq.err = false;
+  if (!HANDLE_RE.test(v)){ st.fq.err = true; st.fq.msg = 'Type their username, like @derrick.'; return render(); }
+  st.fq.msg = 'Looking…'; render();
+  try {
+    const s = await st.db.doc('handles/'+v).get();
+    if (!s.exists){ st.fq.err = true; st.fq.msg = 'Nobody has the username @'+v+' yet.'; return render(); }
+    const uid = s.data().uid;
+    if (uid === st.uid){ st.fq.msg = 'That is you!'; return render(); }
+    if (isFriend(uid)){ st.fq.msg = '@'+v+' is already your friend.'; return render(); }
+    await sendReq(uid); st.fq.msg = reqIn(uid) ? 'You are now friends with @'+v+'.' : 'Friend request sent to @'+v+'.';
+    const i = $('#fsearch'); if (i) i.value = '';
+  } catch(e){ st.fq.err = true; st.fq.msg = 'Could not look that up. Try again.'; }
+  render();
+}
+const pName = uid => (st.lb.profiles[uid] && st.lb.profiles[uid].name) || 'Player';
+const pHandle = uid => (st.lb.profiles[uid] && st.lb.profiles[uid].h) ? '@'+st.lb.profiles[uid].h : '';
+function friendsHTML(){
+  if (!st.db || !st.uid) return '';
+  const fr = st.profile.fr || [];
+  return `<section class="panel friends" style="margin-top:24px" aria-label="Friends">
+    <div class="top" style="margin-bottom:6px"><h2>Friends${fr.length?' ('+fr.length+')':''}</h2>
+      <div class="row"><input id="fsearch" maxlength="16" placeholder="@username" autocomplete="off" spellcheck="false" style="max-width:180px"><button class="btn small" id="fadd">Add friend</button></div></div>
+    ${st.fq.msg?`<p class="small ${st.fq.err?'err':'muted'}" style="margin:0 0 8px">${esc(st.fq.msg)}</p>`:''}
+    ${st.fq.inc.length?`<h3 class="small" style="margin:6px 0">Friend requests</h3><ul class="plist">${st.fq.inc.map(r=>`<li><span class="nmav">${avatarHTML(st.lb.profiles[r.from]?.av,26)}<b>${esc(st.lb.profiles[r.from]?.name || r.fn || 'Player')}</b> <span class="small muted">${esc(pHandle(r.from))}</span></span><span class="row"><button class="btn small pri" data-facc="${esc(r.id)}">Accept</button><button class="btn small" data-fdec="${esc(r.id)}">Decline</button></span></li>`).join('')}</ul>`:''}
+    ${fr.length?`<ul class="plist">${fr.map(u=>`<li><span class="nmav">${avatarHTML(st.lb.profiles[u]?.av,26)}${esc(pName(u))} <span class="small muted">${esc(pHandle(u))}</span></span><button class="btn small" data-funf="${esc(u)}">Remove</button></li>`).join('')}</ul>`
+      : `<p class="small muted" style="margin:0">No friends yet. Add someone by their username, or tap + Add friend next to a player in a room or on the leaderboard.</p>`}
+    ${st.fq.out.length?`<p class="small muted" style="margin:8px 0 0">Waiting for: ${st.fq.out.map(r=>`${esc(pName(r.to))} <button class="linkbtn" data-fcan="${esc(r.to)}">cancel</button>`).join(', ')}</p>`:''}
+  </section>`;
+}
+
+// ----- quick match with strangers -----
+// open/<code> = { game, v, seats, n, t, lvl } is written by the host of a public room while it waits for players
+const OPEN_TTL = 45000;
+async function quickMatch(){
+  saveName(); if (!st.me.name){ st.err = 'Type your name first.'; return render(); }
+  if (!st.db){ st.err = 'Finding players needs the online version.'; return render(); }
+  st.err = ''; st.qm = 'Looking for a table…'; render();
+  try {
+    const snap = await st.db.collection('open').get(); const now = Date.now();
+    const rooms = snap.docs.map(d => ({ code: d.id, ...d.data() }))
+      .filter(r => r.game === st.game && (st.game !== 'mahjong' || r.v === st.mjv) && now - (r.t||0) < OPEN_TTL && (r.n||0) < (r.seats||4))
+      .sort((a,b) => (b.n||0) - (a.n||0) || (a.t||0) - (b.t||0));
+    for (const r of rooms){ const ok = await joinCode(r.code, true); if (ok){ st.qm = ''; return; } }
+    st.qm = ''; await createRoom({ pub: true });
+  } catch(e){ st.qm = ''; st.err = 'Could not look for players. Try again.'; render(); }
+}
+let openTimer = null;
+function openTick(){
+  if (!st.db) return;
+  const r = st.room; const me = st.me.id;
+  const want = st.online && st.view === 'wait' && r && r.pub && r.status === 'wait' && r.host === me && (r.players||[]).length < (r.seats||4) ? st.code : null;
+  if (st.openCode && st.openCode !== want){ st.db.doc('open/'+st.openCode).delete().catch(()=>{}); st.openCode = null; st.openSig = null; }
+  const n = r ? (r.players||[]).length : 0, seats = r ? r.seats || 4 : 4;
+  // a full public table starts on its own
+  if (st.online && st.view === 'wait' && r && r.pub && r.status === 'wait' && r.host === me && n >= seats && st.autoStarted !== st.code){ st.autoStarted = st.code; setTimeout(()=>{ const b = $('#start'); if (b && !b.disabled) b.click(); }, 600); }
+  if (!want) return;
+  const sig = [n, seats, r.level].join();
+  if (sig !== st.openSig || Date.now() - (st.openAt||0) > 15000){
+    st.openCode = want; st.openSig = sig; st.openAt = Date.now();
+    st.db.doc('open/'+want).set({ game: r.game, v: r.variant || '', seats, n, lvl: r.level || 'beg', t: Date.now() }).catch(()=>{ st.openSig = null; });
+  }
+}
+function socialWaitNote(){
+  const r = st.room || {}; if (!r.pub) return '';
+  const n = (r.players||[]).length, seats = r.seats || 4;
+  return `<p class="small pubnote">🌐 Public table: players looking for a ${esc(gname(r.game))} game can join. ${n < seats ? (r.host===st.me.id ? 'It starts on its own when every seat is taken, or press Start to fill the rest with computer players.' : 'Waiting for more players…') : 'Table is full.'}</p>`;
+}
+
+// ----- hooks -----
+function socialRender(){ frWatch(); clearTimeout(openTimer); openTick(); openTimer = setTimeout(()=>{ openTick(); }, 15500); }
+function socialBind(on){
+  on('#gsign','click',acctGoogle); on('#gout','click',acctSignOut);
+  on('#hsave','click',claimHandle); on('#hin','keydown',e=>{ if (e.key==='Enter') claimHandle(); });
+  on('#fadd','click',findFriend); on('#fsearch','keydown',e=>{ if (e.key==='Enter') findFriend(); });
+  on('[data-facc]','click',e=>acceptReq(e.currentTarget.dataset.facc));
+  on('[data-fdec]','click',e=>declineReq(e.currentTarget.dataset.fdec));
+  on('[data-fcan]','click',e=>cancelReq(e.currentTarget.dataset.fcan));
+  on('[data-funf]','click',e=>unfriend(e.currentTarget.dataset.funf));
+  on('#quick','click',quickMatch);
+}
+async function socialInit(){ await acctSync(); acctLoad(); frWatch(); setInterval(()=>{ if (st.view==='wait') openTick(); }, 15000); }
+
+// ===== Go-Stop motion: played card -> table match, flipped card -> table match, then captures -> score pile =====
+st.animHide = new Set(); st.gsPrev = null; let animToken = 0;
+const ANIM = { fly: 550, gap: 180, hold: 500 };
+const reduceMotion = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+function rectOf(el){ if (!el) return null; const r = el.getBoundingClientRect(); return r.width ? { x: r.left, y: r.top, w: r.width, h: r.height } : null; }
+function cardRects(){ const m = {}; document.querySelectorAll('[data-cid]').forEach(el => { const r = rectOf(el); if (r) m[el.dataset.cid] = r; }); return m; }
+function animRehide(){ if (!st.animHide.size) return; document.querySelectorAll('[data-cid]').forEach(el => { if (st.animHide.has(+el.dataset.cid)) el.style.visibility = 'hidden'; }); }
+function animShow(ids){ ids.forEach(id => st.animHide.delete(id)); document.querySelectorAll('[data-cid]').forEach(el => { if (ids.includes(+el.dataset.cid)) el.style.visibility = ''; }); }
+// a floating copy of a card that glides between two screen rectangles
+function flyCard(id, from, to, ms, faceDownStart){
+  return new Promise(res => {
+    if (!from || !to){ res(); return; }
+    const d = document.createElement('div'); d.className = 'card flycard'; d.innerHTML = faceDownStart ? BACK : cardSVG(id);
+    Object.assign(d.style, { position:'fixed', left: from.x+'px', top: from.y+'px', width: from.w+'px', height: from.h+'px', zIndex: 60, margin: 0, transition: `transform ${ms}ms cubic-bezier(.3,.7,.3,1)` , pointerEvents:'none' });
+    document.body.appendChild(d);
+    if (faceDownStart) setTimeout(() => { d.innerHTML = cardSVG(id); }, ms * 0.35);
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      d.style.transform = `translate(${to.x - from.x}px, ${to.y - from.y}px) scale(${to.w / from.w}, ${to.h / from.h})`;
+    }));
+    setTimeout(() => { res(d); }, ms + 20);
+  });
+}
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const nudge = (r, k=1) => r && { x: r.x + 14*k, y: r.y + 10*k, w: r.w, h: r.h };
+
+// called just before a Go-Stop state is drawn: work out what moved and where things were
+function gsAnimBefore(s){
+  const prev = st.gsPrev; st.gsPrev = s && s.game==='gostop' ? JSON.parse(JSON.stringify(s)) : null;
+  if (!prev || !s || s.game!=='gostop' || prev.rid !== s.rid || (s.seq||0) !== (prev.seq||0) + 1 || reduceMotion() || st.view !== 'game') return null;
+  const p = prev.turn; const n = s.players.length;
+  const h = prev.hands[p].find(id => !s.hands[p].includes(id));
+  const was = new Set([...prev.table, ...prev.cap.flat(), ...prev.hands.flat()]);
+  if (prev.pend && prev.pend.h != null) was.add(prev.pend.h);
+  const flipped = [...s.table, ...s.cap.flat()].filter(id => !was.has(id));
+  const gained = s.cap[p].filter(id => !prev.cap[p].includes(id));
+  const stolen = []; for (let i = 0; i < n; i++) if (i !== p) prev.cap[i].forEach(id => { if (!s.cap[i].includes(id) && s.cap[p].includes(id)) stolen.push({ id, from: i }); });
+  if (h == null && !flipped.length && !gained.length) return null;
+  const me = myIdx();
+  const seatEl = i => i === me ? document.querySelector('.hand') : document.querySelectorAll('.opps .seat')[ [...Array(n).keys()].filter(k => k !== me).indexOf(i) ];
+  return { prev, s, p, h, flipped, gained, stolen, old: cardRects(), stock: rectOf(document.querySelector('.stock .card') || document.querySelector('.stock')), seat: rectOf(seatEl(p)) };
+}
+// called right after the new state is drawn
+async function gsAnimAfter(a){
+  if (!a) return;
+  const tok = ++animToken; const { prev, s, p, h, flipped, gained, stolen, old } = a;
+  const moving = [h, ...flipped, ...gained, ...stolen.map(x => x.id)].filter(x => x != null);
+  moving.forEach(id => st.animHide.add(id)); animRehide();
+  const now = cardRects(); const at = {}; const ghosts = [];
+  // cards about to be captured stay where they were on the table until they slide away
+  gained.filter(id => prev.table.includes(id) && old[id]).forEach(id => { const d = document.createElement('div'); d.className = 'card flycard'; d.innerHTML = cardSVG(id);
+    Object.assign(d.style, { position:'fixed', left: old[id].x+'px', top: old[id].y+'px', width: old[id].w+'px', height: old[id].h+'px', zIndex: 59, margin: 0, pointerEvents:'none' }); document.body.appendChild(d); ghosts.push(d); });
+  const month = GS.month;
+  // where a card lands on the table: on top of the table card it pairs with, or its own new spot
+  const landing = id => {
+    const mate = prev.table.find(t => month(t) === month(id) && (gained.includes(t) || s.table.includes(t)));
+    const spot = Object.values(at).find(x => x.id !== id && month(x.id) === month(id));
+    if (spot) return nudge(spot.r);
+    if (mate && old[mate]) return nudge(old[mate]);
+    if (now[id]) return now[id];
+    const hole = document.querySelector('.felt .slotcard'); return hole ? rectOf(hole) : null;
+  };
+  const ghostOf = {};
+  gained.filter(id => prev.table.includes(id) && old[id]).forEach((id, k) => { ghostOf[id] = ghosts[k]; });
+  const done = new Set();
+  // slide a set of captured cards from where they sit now to the player's score pile
+  const sweep = async ids => {
+    ids = ids.filter(id => !done.has(id)); if (!ids.length) return;
+    await wait(ANIM.hold); if (tok !== animToken) return;
+    const flights = ids.map(id => {
+      done.add(id);
+      const st0 = stolen.find(x => x.id === id);
+      const src = st0 ? old[id] : (at[id] ? at[id].r : old[id]);
+      const gh = ghostOf[id]; if (gh){ gh.remove(); delete ghostOf[id]; }
+      return flyCard(id, src, now[id], ANIM.fly + 80, false).then(g => { g && g.remove(); animShow([id]); });
+    });
+    sfx('card'); await Promise.all(flights);
+  };
+  try {
+    if (h != null){
+      const from = old[h] || (a.seat && { x: a.seat.x + a.seat.w/2 - 30, y: a.seat.y, w: (now[h]||old[prev.table[0]]||{w:60}).w, h: (now[h]||old[prev.table[0]]||{h:96}).h });
+      const to = landing(h); sfx('hwatu');
+      const g = await flyCard(h, from, to, ANIM.fly, false); if (tok !== animToken){ g && g.remove(); return; }
+      if (g){ ghostOf[h] = g; at[h] = { id: h, r: to }; }
+      if (s.table.includes(h)){ g && g.remove(); delete ghostOf[h]; animShow([h]); }
+      // the played pair goes to the score pile before the pile card is turned over,
+      // unless the turned card is the same month (ppuk / four of a kind settle after the flip)
+      if (gained.includes(h) && !flipped.some(f => month(f) === month(h)))
+        await sweep(gained.filter(id => id === h || (prev.table.includes(id) && month(id) === month(h))));
+    }
+    for (const f of flipped){
+      await wait(ANIM.gap); if (tok !== animToken) break;
+      const from = a.stock || now[f]; const sz = now[f] || (h!=null && at[h] && at[h].r) || from;
+      const to = landing(f); sfx('hwatu');
+      const g = await flyCard(f, from && sz ? { x: from.x, y: from.y, w: sz.w, h: sz.h } : from, to, ANIM.fly, true);
+      if (g){ ghostOf[f] = g; at[f] = { id: f, r: to }; }
+      if (s.table.includes(f)){ g && g.remove(); delete ghostOf[f]; animShow([f]); }
+    }
+    if (tok !== animToken) return;
+    // whatever else was captured (flipped pairs, stolen junk) slides over together
+    await sweep(gained);
+  } finally {
+    ghosts.forEach(g => g.remove()); Object.values(ghostOf).forEach(g => g && g.remove());
+    if (tok === animToken){ const all = [...st.animHide]; animShow(all); }
+  }
+}
+
+// Joker card art for Go-Stop, 150x240, in the style of the hwatu deck (red frame, white field, bold black/red shapes)
+let jkSeq = 0;
+// each drawing gets its own clip id: a shared id breaks when the first copy on the page is hidden mid-animation
+const jkFrame = (inner, cid = 'jkin' + (++jkSeq)) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 150 240"><rect x="1" y="1" width="148" height="238" rx="10" fill="#e3262b" stroke="#7a0f12" stroke-width="2"/><rect x="11" y="11" width="128" height="218" rx="7" fill="#fffdf8" stroke="#1d1d1d" stroke-width="2.5"/><clipPath id="${cid}"><rect x="11" y="11" width="128" height="218" rx="7"/></clipPath><g clip-path="url(#${cid})">${inner}</g></svg>`;
+const jkSeal = (t, x=112, y=200) => `<circle cx="${x}" cy="${y}" r="17" fill="#e3262b"/><text x="${x}" y="${y+7}" font-size="20" text-anchor="middle" fill="#fff" font-family="serif" font-weight="700">${t}</text>`;
+const JOKER_ART = {
+  // A: Double Moon - gold full moon over black hills, like the Aug bright but marked as a bonus
+  moon: jkFrame(`<rect x="11" y="11" width="128" height="218" fill="#fffdf8"/><circle cx="75" cy="88" r="46" fill="#f2b51d" stroke="#1d1d1d" stroke-width="3"/><circle cx="75" cy="88" r="34" fill="none" stroke="#1d1d1d" stroke-width="2" stroke-dasharray="4 5"/><path d="M11 170 Q40 128 70 160 Q100 118 139 150 L139 229 L11 229Z" fill="#1d1d1d"/><path d="M11 196 Q55 172 90 196 Q115 180 139 188 L139 229 L11 229Z" fill="#e3262b"/><text x="75" y="102" font-size="40" text-anchor="middle" font-family="serif" font-weight="900" fill="#1d1d1d">雙</text>${jkSeal('J',117,36)}`),
+  // B: Dokkaebi - a cheeky Korean goblin face
+  goblin: jkFrame(`<path d="M44 70 L36 28 L60 58Z M106 70 L114 28 L90 58Z" fill="#1d1d1d"/><circle cx="75" cy="112" r="50" fill="#e3262b" stroke="#1d1d1d" stroke-width="3"/><circle cx="56" cy="100" r="11" fill="#fff" stroke="#1d1d1d" stroke-width="3"/><circle cx="94" cy="100" r="11" fill="#fff" stroke="#1d1d1d" stroke-width="3"/><circle cx="58" cy="102" r="5" fill="#1d1d1d"/><circle cx="92" cy="102" r="5" fill="#1d1d1d"/><path d="M48 86 L66 90 M102 86 L84 90" stroke="#1d1d1d" stroke-width="4" stroke-linecap="round"/><path d="M50 128 Q75 152 100 128 Q75 140 50 128Z" fill="#1d1d1d"/><path d="M58 131 l4 9 4 -8 M84 131 l4 8 4 -9" fill="#fff"/><path d="M11 200 Q75 176 139 200 L139 229 L11 229Z" fill="#1d1d1d"/><g fill="#f2b51d" stroke="#1d1d1d" stroke-width="2"><rect x="62" y="170" width="26" height="40" rx="4"/><circle cx="75" cy="168" r="9"/></g>${jkSeal('J',112,206)}`),
+  // C: Lucky fan - a folded fan with a fortune seal
+  fan: (col = '#e3262b') => jkFrame(`<g stroke="#1d1d1d" stroke-width="2.5">${[0,1,2,3,4,5,6,7].map(i=>{const a1=-147+i*14.25,a2=a1+14.25,r=78,c=Math.PI/180;return `<path d="M75 190 L${75+r*Math.cos(a1*c)} ${190+r*Math.sin(a1*c)} A${r} ${r} 0 0 1 ${75+r*Math.cos(a2*c)} ${190+r*Math.sin(a2*c)} Z" fill="${i%2?col:'#1d1d1d'}"/>`}).join('')}</g><path d="M75 190 L75 214" stroke="#1d1d1d" stroke-width="5" stroke-linecap="round"/><circle cx="75" cy="190" r="6" fill="#f2b51d" stroke="#1d1d1d" stroke-width="2"/><circle cx="75" cy="58" r="22" fill="#f2b51d" stroke="#1d1d1d" stroke-width="2.5"/><text x="75" y="67" font-size="26" text-anchor="middle" font-family="serif" font-weight="900" fill="${col}">福</text><circle cx="36" cy="212" r="17" fill="${col}"/><text x="36" y="219" font-size="20" text-anchor="middle" fill="#fff" font-family="serif" font-weight="700">J</text>`),
+  // D: Star joker - black night card with gold stars and JOKER lettering
+  star: jkFrame(`<rect x="11" y="11" width="128" height="218" fill="#1d1d1d"/><g fill="#f2b51d">${[[40,50,7],[108,40,5],[95,78,4],[30,100,4],[118,120,6],[50,150,3],[105,170,4]].map(([x,y,r])=>`<path d="M${x} ${y-r*2} L${x+r*.6} ${y-r*.6} L${x+r*2} ${y} L${x+r*.6} ${y+r*.6} L${x} ${y+r*2} L${x-r*.6} ${y+r*.6} L${x-r*2} ${y} L${x-r*.6} ${y-r*.6}Z"/>`).join('')}</g><circle cx="75" cy="118" r="38" fill="#e3262b" stroke="#f2b51d" stroke-width="3"/><text x="75" y="133" font-size="44" text-anchor="middle" font-family="Georgia,serif" font-weight="900" fill="#fff">J</text><text x="75" y="200" font-size="20" text-anchor="middle" font-family="Georgia,serif" font-weight="700" letter-spacing="4" fill="#f2b51d">JOKER</text>`),
+};
+// the three jokers share the fan design in the three ribbon colours: red, blue, green
+const JOKER_COLS = ['#e3262b', '#1f4fa8', '#2f8a46'];
+if (typeof module !== "undefined") module.exports = JOKER_ART;
 
 // ===== Visual "How to play" guides =====
 const gC = id => `<div class="card">${cardSVG(id)}</div>`;            // hwatu
@@ -2071,7 +2612,7 @@ function render(){
   const v = st.view;
   chatPark();
   $('#app').innerHTML = v === 'lobby' ? lobbyView() : v === 'wait' ? waitView() : tableView();
-  bind(); extrasRender();
+  bind(); extrasRender(); socialRender(); animRehide();
 }
 
 function lobbyView(){
@@ -2087,7 +2628,9 @@ function lobbyView(){
     <div>
       <h1>Hanpan: card night with friends</h1>
       <p class="muted" style="max-width:52ch">Go-Stop, Big Two, Mahjong, Tile Rummy and Chinese Poker. Open a room, send the code and play live, or practise against the computer.</p>
+      ${acctHTML()}
       ${profileCard()}
+      ${handleHTML()}
       <div class="games" role="group" aria-label="Game">
         ${GAMES.map(g=>`<button class="game" data-game="${g.id}" aria-pressed="${st.game===g.id}" ${g.ready?'':'disabled'}><b>${g.name}</b><span class="small muted">${g.sub}</span><br><span class="tag">${g.ready?'Ready':'Coming next'}</span></button>`).join('')}
       </div>
@@ -2098,12 +2641,14 @@ function lobbyView(){
         <input id="code" maxlength="4" value="${esc(code)}" placeholder="Room code" style="max-width:150px;text-transform:uppercase" autocomplete="off" aria-label="Room code">
         <button class="btn" id="join" ${st.db?'':'disabled'}>Join room</button>
       </div>
+      <div class="row lobbyacts" style="margin-top:10px"><button class="btn" id="quick" ${st.db&&!st.qm?'':'disabled'}>🌐 Find players online</button><span class="small muted">${esc(st.qm || 'Join a table with other players looking for a game.')}</span></div>
       <p class="small muted" style="margin:8px 0 0">Playing alone? Create a room and add computer players.</p>
       <p class="err" role="alert">${esc(st.err)}</p>
       ${st.db?'':'<p class="small muted">Online rooms switch on once you are signed in to this page. Until then, Create a room starts a game against the computer.</p>'}
     </div>
     <div class="fan" aria-hidden="true">${fan}</div>
   </div>
+  ${friendsHTML()}
   ${lbHTML()}
   ${rulesHTML(st.game)}
   </div>`;
@@ -2140,6 +2685,8 @@ function waitView(){
     <div class="panel">
       <h3>Players ${ps.length}/${max}</h3>
       ${seatsPicker()}
+      ${jokerPicker()}
+      ${socialWaitNote()}
       <ul class="plist">${ps.map(p=>`<li><span class="nmav">${pAv(p)}${esc(p.name)}${p.id===st.me.id?' (you)':''}${p.id===r.host?' · host':''}</span><span class="muted small">${p.bot?'computer':(p.uid&&p.id!==st.me.id?friendBtn(p.uid)+' ':'')+'ready'}</span></li>`).join('')}
       ${Array.from({length:Math.max(0,max-ps.length)},()=>'<li class="muted"><span>Waiting for a player…</span></li>').join('')}</ul>
       ${host?`<div class="row"><button class="btn" id="addbot" ${ps.length>=max?'disabled':''}>Add computer player</button><button class="btn pri" id="start" ${ps.length<2?'disabled':''}>Start game</button></div>${(r.game==='big2'||r.game==='mahjong')&&ps.length<4?'<p class="small muted">Empty seats are filled by the computer when you start.</p>':''}`:'<p class="muted">Waiting for the host to start…</p>'}
@@ -2152,11 +2699,23 @@ function waitView(){
 }
 
 function groupPiles(cap){
-  const g = {g:[],a:[],r:[],p:[]}; cap.forEach(id=>{ const k=C[id].k; (k==='P'?g.p:g[k]).push(id); });
+  const g = {g:[],a:[],r:[],p:[]}; cap.forEach(id=>{ const k=C[id].k; (k==='P'||k==='J'?g.p:g[k]).push(id); });
   const names = {g:'광 brights',a:'열 animals',r:'띠 ribbons',p:'피 junk'};
   return '<div class="piles">'+Object.keys(g).filter(k=>g[k].length).map(k=>`<div class="pile">${g[k].sort((a,b)=>a-b).map(id=>cardHTML(id)).join('')}<i>${g[k].length} ${names[k]}</i></div>`).join('')+'</div>';
 }
 
+// Go-Stop table spots stay put: a new month takes the first empty spot, a captured month leaves its spot empty
+function gsSlots(s, groups){
+  const key = (st.code||'practice')+':'+s.round+':'+s.n;
+  const m = st.gsSlot;
+  if (!m || m.key !== key || s.stock.length > m.stock) st.gsSlot = { key, stock: s.stock.length, slots: Object.keys(groups).map(Number).sort((a,b)=>a-b) };
+  const g = st.gsSlot; g.stock = s.stock.length;
+  // new cards only use spots that were already empty before this move, so they never land where cards are being captured
+  Object.keys(groups).map(Number).sort((a,b)=>a-b).forEach(x => { if (g.slots.includes(x)) return; const i = g.slots.indexOf(null); if (i >= 0) g.slots[i] = x; else g.slots.push(x); });
+  g.slots = g.slots.map(x => x != null && groups[x] ? x : null);
+  while (g.slots.length && g.slots.at(-1) == null) g.slots.pop();
+  return g.slots;
+}
 function tableView(){
   const s = gs(); if (!s) return '<div class="wrap">Loading…</div>';
   if (s.game === 'big2') return big2View(s);
@@ -2185,7 +2744,7 @@ function tableView(){
    <div class="opps">${order.map(opp).join('')}</div>
    <div class="felt" aria-label="Table">
      <div class="stock">${s.stock.length?backHTML():''}<b>${s.stock.length} in pile</b></div>
-     <div class="groups">${Object.keys(groups).sort((a,b)=>a-b).map(m=>`<div class="grp">${groups[m].map(id=>cardHTML(id,{cls:fresh(id)?'new':''})).join('')}</div>`).join('') || '<span class="muted">Table is empty</span>'}</div>
+     <div class="groups">${s.table.length ? gsSlots(s, groups).map(m=> m==null ? `<div class="grp slot" aria-hidden="true"><div class="card slotcard"></div></div>` : `<div class="grp">${groups[m].map(id=>cardHTML(id,{cls:fresh(id)?'new':''})).join('')}</div>`).join('') : '<span class="muted">Table is empty</span>'}</div>
    </div>
    <div class="me">
      <div>
@@ -2266,7 +2825,7 @@ function overModal(s){
   return `<div class="modal"><div class="panel"><h2>${esc(s.players[r.winner].name)} wins</h2>
    <ul class="sc">${r.lines.map(l=>`<li><span>${esc(s.players[l.o].name)} · ${esc(l.why.join(', '))}</span><span>pays ${l.amt}</span></li>`).join('')}</ul>
    <h3 style="font-size:16px;margin-top:12px">Running total</h3>${tot}
-   <div class="row" style="margin-top:14px">${isHost()?'<button class="btn pri" id="next">Deal next round</button>':'<span class="muted">Waiting for the host to deal…</span>'}<button class="btn" id="leave2">Leave</button></div></div></div>`;
+   ${rateNote(s)}<div class="row" style="margin-top:14px">${isHost()?'<button class="btn pri" id="next">Deal next round</button>':'<span class="muted">Waiting for the host to deal…</span>'}<button class="btn" id="leave2">Leave</button></div></div></div>`;
 }
 
 // ===== Mahjong view =====
@@ -2451,7 +3010,7 @@ function rkOver(s){
   return `<div class="modal"><div class="panel"><h2>${esc(s.players[r.winner].name)} wins</h2>${r.blocked?'<p class="muted">The pool ran out, so the lowest rack wins.</p>':''}
    <ul class="sc">${r.lines.map(l=>`<li><span>${esc(s.players[l.o].name)} · ${esc(l.why.join(', '))}</span><span>pays ${l.amt}</span></li>`).join('')}</ul>
    <h3 style="font-size:16px;margin-top:12px">Running total</h3><ul class="sc">${s.players.map((p,i)=>`<li><span>${esc(p.name)}</span><span class="chips">${s.chips[i]>0?'+':''}${s.chips[i]} chips</span></li>`).join('')}</ul>
-   <div class="row" style="margin-top:14px">${isHost()?'<button class="btn pri" id="next">Deal next round</button>':'<span class="muted">Waiting for the host to deal…</span>'}<button class="btn" id="leave2">Leave</button></div></div></div>`;
+   ${rateNote(s)}<div class="row" style="margin-top:14px">${isHost()?'<button class="btn pri" id="next">Deal next round</button>':'<span class="muted">Waiting for the host to deal…</span>'}<button class="btn" id="leave2">Leave</button></div></div></div>`;
 }
 function rkMove(target){
   const d = st.rk; if (!d || !d.sel.length) return;
@@ -2551,7 +3110,7 @@ function cpOver(s, me){
    <div class="cpshow">${s.players.map((p,i)=>`<div class="cpsh ${i===me?'mine':''}"><h3><span class="nmav">${pAv(p)}${nm(i)}</span><span class="chips">${sign(r.gain[i])}</span></h3>${r.nat[i]?`<p class="small" style="color:var(--gold);margin:2px 0">${esc(r.nat[i].name)}</p>`:''}${cpRowsHTML(s.sets[i], true)}</div>`).join('')}</div>
    <h3 style="font-size:16px;margin-top:12px">${me>=0?'Your matchups':'Matchups'}</h3><ul class="sc">${vs}</ul>
    <h3 style="font-size:16px;margin-top:12px">Running total</h3><ul class="sc">${s.players.map((p,i)=>`<li><span>${nm(i)}</span><span class="chips">${sign(s.chips[i])} chips</span></li>`).join('')}</ul>
-   <div class="row" style="margin-top:14px">${isHost()?'<button class="btn pri" id="next">Deal next round</button>':'<span class="muted">Waiting for the host to deal…</span>'}<button class="btn" id="leave2">Leave</button></div></div></div>`;
+   ${rateNote(s)}<div class="row" style="margin-top:14px">${isHost()?'<button class="btn pri" id="next">Deal next round</button>':'<span class="muted">Waiting for the host to deal…</span>'}<button class="btn" id="leave2">Leave</button></div></div></div>`;
 }
 function cpRules(){
   return `<details class="panel" style="margin-top:24px"><summary style="cursor:pointer;font-weight:800;min-height:28px">How Chinese Poker works</summary>
@@ -2620,7 +3179,7 @@ function modal(s, me){
     if (r.draw) body = '<p>Nobody stopped before the cards ran out. Next round is a fresh deal.</p>';
     else body = `<p>${esc(s.players[r.winner].name)} scored <b>${r.score.total}</b>${s.go[r.winner]?` with ${s.go[r.winner]} Go`:''}${r.mult>1?`, ×${r.mult}`:''}.</p><ul class="sc">${r.lines.map(l=>`<li><span>${esc(s.players[l.o].name)}${l.why.length?' · '+l.why.join(', '):''}</span><span>pays ${r.pay[l.o]}</span></li>`).join('')}</ul>${r.gobak!=null?`<p class="small">${esc(s.players[r.gobak].name)} called Go and lost, so they pay for everyone.</p>`:''}`;
     const tot = `<ul class="sc">${s.players.map((p,i)=>`<li><span>${esc(p.name)}</span><span class="chips">${s.chips[i]>0?'+':''}${s.chips[i]} chips</span></li>`).join('')}</ul>`;
-    return `<div class="modal"><div class="panel"><h2>${r.draw?'Draw':esc(s.players[r.winner].name)+' wins'}</h2>${body}<h3 style="font-size:16px;margin-top:12px">Running total</h3>${tot}<div class="row" style="margin-top:14px">${isHost()?'<button class="btn pri" id="next">Deal next round</button>':'<span class="muted">Waiting for the host to deal…</span>'}<button class="btn" id="leave2">Leave</button></div></div></div>`;
+    return `<div class="modal"><div class="panel"><h2>${r.draw?'Draw':esc(s.players[r.winner].name)+' wins'}</h2>${body}<h3 style="font-size:16px;margin-top:12px">Running total</h3>${tot}${rateNote(s)}<div class="row" style="margin-top:14px">${isHost()?'<button class="btn pri" id="next">Deal next round</button>':'<span class="muted">Waiting for the host to deal…</span>'}<button class="btn" id="leave2">Leave</button></div></div></div>`;
   }
   return '';
 }
@@ -2629,6 +3188,7 @@ function showFlash(t){ document.querySelectorAll('.flash').forEach(e=>e.remove()
 
 // ===== actions =====
 async function commit(s2){
+  s2 = settleForfeit(s2); bankSpend(gs(), s2);
   if (!st.online){ st.local = s2; afterState(); return; }
   const ref = st.db.doc('rooms/'+st.code);
   try { await ref.set({ ...st.room, st: s2, ts: Date.now() }); }
@@ -2640,14 +3200,14 @@ async function act(a){
 }
 let botTimer = null;
 function afterState(){
-  const s = gs(); fxState(s); render();
+  const s = gs(); fxState(s); const ga = gsAnimBefore(s); render(); gsAnimAfter(ga);
   if (s && s.phase==='over' && s.rid && !st.recorded.has(s.rid)){ st.recorded.add(s.rid); recordStats(s); }
   if (s && s.seq !== st.lastSeq){ if (s.flash && st.lastSeq !== -1) showFlash(s.flash); st.lastSeq = s.seq; const lg=$('#log'); if(lg) lg.scrollTop=lg.scrollHeight; }
   clearTimeout(botTimer);
   if (s && s.game==='cpoker'){ if (isHost()){ cpWatch(); cpPump(); } return; }
   if (s && s.phase !== 'over' && s.players[s.turn].bot && isHost()){
     const seq = s.seq;
-    botTimer = setTimeout(async ()=>{ const cur = gs(); if (!cur || cur.seq !== seq) return; const E = ENG[cur.game]; let s2; try { s2 = E.apply(cur, cur.turn, E.bot(cur, cur.turn)); } catch(e){ console.warn(e); return; } await commit(s2); }, s.phase==='choose'?600:s.game==='big2'?1100:s.game==='mahjong'?(s.phase==='claim'?500:750):s.game==='rummy'?1200:1000);
+    botTimer = setTimeout(async ()=>{ const cur = gs(); if (!cur || cur.seq !== seq) return; const E = ENG[cur.game]; let s2; try { s2 = E.apply(cur, cur.turn, E.bot(cur, cur.turn)); } catch(e){ console.warn(e); return; } await commit(s2); }, s.phase==='choose'?600:s.game==='big2'?1100:s.game==='mahjong'?(s.phase==='claim'?500:750):s.game==='rummy'?1200:s.game==='gostop'?2800:1000);
   }
 }
 function startPractice(){
@@ -2657,12 +3217,12 @@ function startPractice(){
 }
 function saveName(){ const v = ($('#nm')?.value||'').trim().slice(0,16); if (v){ st.me.name=v; ls('hp-name', v); saveProfile(); } }
 const CODECH = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
-async function createRoom(){
+async function createRoom(opts){ opts = opts && opts.pub ? opts : {};
   saveName(); if (!st.me.name){ st.err='Type your name first.'; return render(); }
   if (!st.db){ st.seats = SEATS[st.game] ? Math.max(...SEATS[st.game]) : 4; return startPractice(); }
   st.seats = SEATS[st.game] ? Math.max(...SEATS[st.game]) : 4;
   let code; for (let i=0;i<6;i++){ code = Array.from({length:4},()=>CODECH[Math.floor(Math.random()*CODECH.length)]).join(''); const s = await st.db.doc('rooms/'+code).get(); if (!s.exists || Date.now()-(s.data().ts||0) > 864e5) break; }
-  const room = { code, game:st.game, variant:st.mjv, level:st.level, host:st.me.id, seats:SEATS[st.game]?st.seats:4, players:[meP()], status:'wait', st:null, ts:Date.now() };
+  const room = { code, game:st.game, variant:st.mjv, level:opts.pub?'beg':st.level, host:st.me.id, seats:SEATS[st.game]?st.seats:4, players:[meP()], status:'wait', st:null, ts:Date.now() }; if (opts.pub){ room.pub = true; room.timer = 15; }
   try { await st.db.doc('rooms/'+code).set(room); } catch(e){ st.err = e?.code==='invalid_argument' ? 'Your access to this page is view-only. The owner needs to make you a Contributor or Editor.' : 'Could not create the room. Try again.'; return render(); }
   enterRoom(code);
 }
@@ -2670,18 +3230,22 @@ async function joinRoom(){
   saveName(); const code = ($('#code').value||'').trim().toUpperCase();
   if (!st.me.name){ st.err='Type your name first.'; return render(); }
   if (!/^[A-Z]{4}$/.test(code)){ st.err='Room codes are 4 letters.'; return render(); }
+  return joinCode(code, false);
+}
+async function joinCode(code, quiet){
+  const fail = m => { if (!quiet){ st.err = m; render(); } return false; };
   const ref = st.db.doc('rooms/'+code);
   try {
     let lease; for (let i=0;i<6;i++){ lease = await ref.acquire({holder:st.me.id, ttlMs:4000}); if (lease.acquired) break; await new Promise(r=>setTimeout(r,800)); }
-    const snap = await ref.get(); if (!snap.exists){ st.err='No room with that code.'; return render(); }
+    const snap = await ref.get(); if (!snap.exists) return fail('No room with that code.');
     const d = JSON.parse(JSON.stringify(snap.data()));
     if (!d.players.some(p=>p.id===st.me.id)){
-      if (d.status!=='wait'){ st.err='That game has already started.'; return render(); }
-      if (d.players.length >= (d.seats||3)){ st.err='That room is full.'; return render(); }
+      if (d.status!=='wait') return fail('That game has already started.');
+      if (d.players.length >= (d.seats||3)) return fail('That room is full.');
       d.players.push(meP()); d.ts = Date.now(); await ref.set(d);
     }
-    enterRoom(code);
-  } catch(e){ st.err = e?.code==='invalid_argument' ? 'Your access to this page is view-only, so you cannot join. Ask the owner to make you a Contributor or Editor.' : 'Could not join. Try again.'; render(); }
+    enterRoom(code); return true;
+  } catch(e){ return fail(e?.code==='invalid_argument' ? 'Your access to this page is view-only, so you cannot join. Ask the owner to make you a Contributor or Editor.' : 'Could not join. Try again.'); }
 }
 function enterRoom(code){
   st.code = code; st.online = true; st.err=''; st.view='wait'; st.lastSeq=-1; st.seen=new Set();
@@ -2698,6 +3262,7 @@ function enterRoom(code){
   render();
 }
 async function leave(){
+  if (st.online && st.room && st.room.status==='play'){ const s0 = gs(); if (s0 && s0.phase!=='over') recordLeave(s0); }
   clearTimeout(botTimer); chatStop(); fxState(null); if (st.cpUnsub){ st.cpUnsub(); st.cpUnsub=null; st.cpWatching=null; }
   if (st.online){
     if (st.unsub) st.unsub(); st.unsub=null;
@@ -2705,7 +3270,7 @@ async function leave(){
     if (r && r.status==='wait'){ const d = JSON.parse(JSON.stringify(r)); d.players = d.players.filter(p=>p.id!==st.me.id); try { if (!d.players.filter(p=>!p.bot).length) await st.db.doc('rooms/'+st.code).delete(); else { if (d.host===st.me.id) d.host = d.players.find(p=>!p.bot).id; await st.db.doc('rooms/'+st.code).set(d); } } catch(e){} }
     try { history.replaceState(null,'',location.pathname); } catch(e){}
   }
-  st.online=false; st.room=null; st.local=null; st.view='lobby'; st.err=''; render();
+  st.online=false; st.room=null; st.local=null; st.view='lobby'; st.err=''; st.autoStarted=null; render();
 }
 async function hostSet(patch){ try { await st.db.doc('rooms/'+st.code).set({ ...JSON.parse(JSON.stringify(st.room)), ...patch, ts:Date.now() }); } catch(e){ st.err='Could not update the room.'; render(); } }
 
@@ -2722,9 +3287,9 @@ function bind(){
   on('#addbot','click',()=>{ const ps=[...st.room.players]; const names=['Mina','Joon','Sora']; const nm = names.find(n=>!ps.some(p=>p.name===n))||'Bot'; ps.push({id:'bot'+rid(5),name:nm,bot:true}); hostSet({players:ps}); });
   on('#start','click',()=>{ const ps = [...st.room.players]; const g = st.room.game||'gostop'; const names=['Mina','Joon','Sora','Hana'];
     if (g==='big2'||g==='mahjong') while (ps.length<4){ const nm = names.find(n=>!ps.some(p=>p.name===n))||'Bot'; ps.push({id:'bot'+rid(5),name:nm,bot:true}); }
-    const ns = g==='mahjong' ? MJ.newRound(ps, null, 1, Math.floor(Math.random()*4), st.room.variant||'my') : ENG[g].newRound(ps, null, 1, Math.floor(Math.random()*ps.length)); ns.rid = rid(10); ns.timer = st.room.timer || 0; ns.level = st.room.level || 'beg';
+    const ns = g==='mahjong' ? MJ.newRound(ps, null, 1, Math.floor(Math.random()*4), st.room.variant||'my') : ENG[g].newRound(ps, null, 1, Math.floor(Math.random()*ps.length), undefined, g==='gostop' && st.room.jokers ? { jokers: ps.length } : undefined); ns.rid = rid(10); ns.timer = st.room.timer || 0; ns.level = st.room.level || 'beg';
     hostSet({status:'play', players:ps, st: ns}); });
-  on('#next','click',()=>{ const s = gs(); const starter = s.result && !s.result.draw ? s.result.winner : s.starter; const E = ENG[s.game]; const s2 = E.nextRound ? E.nextRound(s) : E.newRound(s.players, s.chips, s.round+1, starter); st.sel=new Set(); st.mjSel=null; s2.rid = rid(10); s2.timer = s.timer || 0; s2.level = s.level || 'beg'; s2.seq = (s.seq||0)+1; st.seen=new Set(); commit(s2); });
+  on('#next','click',()=>{ const s = gs(); const starter = s.result && !s.result.draw ? s.result.winner : s.starter; const E = ENG[s.game]; const s2 = E.nextRound ? E.nextRound(s) : E.newRound(s.players, s.chips, s.round+1, starter, undefined, s.jokers ? { jokers: s.jokers } : undefined); st.sel=new Set(); st.mjSel=null; s2.rid = rid(10); delete s2.ff; delete s2.ffc; delete s2.ffDone; delete s2.bank; s2.timer = s.timer || 0; s2.level = s.level || 'beg'; s2.seq = (s.seq||0)+1; st.seen=new Set(); commit(s2); });
   on('[data-botify]','click',e=>{ const i=+e.currentTarget.dataset.botify; const s = JSON.parse(JSON.stringify(gs())); s.players[i].bot=true; s.players[i].name += ' (auto)'; s.seq++; const ps = st.room.players.map(p=>p.id===s.players[i].id?{...p,bot:true}:p); hostSet({players:ps, st:s}); });
   on('.hand button.card','click',e=>act({t:'play', id:+e.currentTarget.dataset.id}));
   on('.modal button.card','click',e=>act({t:'pick', id:+e.currentTarget.dataset.id}));
@@ -2740,7 +3305,7 @@ function bind(){
     else if (k==='kong' && d.tt!=null) act({t:'kong', tt:+d.tt});
     else if (k==='chow') act({t:'chow', st:+d.st});
     else act({t:k}); });
-  rkBind(on); profBind(on); extrasBind(on); if (gs()?.game==='cpoker') cpBind(on);
+  rkBind(on); profBind(on); extrasBind(on); socialBind(on); if (gs()?.game==='cpoker') cpBind(on);
   on('#b2sort','click',()=>{ st.sortBy = st.sortBy==='rank'?'suit':'rank'; render(); });
 }
 
@@ -2752,7 +3317,7 @@ render();
     st.db = db || null; st.user = user || null;
     if (user){ const uid = await user.id(); if (uid && /^[A-Za-z0-9_.~:@+-]{1,180}$/.test(uid)) st.uid = uid; if (uid && !ss('hp-pid-u')){ st.me.id = uid + '-' + rid(4); ss('hp-pid', st.me.id); ss('hp-pid-u','1'); } }
     try { st.assets = await window.claude.use('assets'); } catch(e){ st.assets = null; }
-    if (st.db){ lbSubscribe(); if (st.uid && st.me.name) saveProfile(); }
+    if (st.db){ await socialInit(); lbSubscribe(); if (st.uid && st.me.name) saveProfile(); }
   } catch(e){ st.db = null; }
   if (st.view==='lobby') render();
 })();
