@@ -253,7 +253,7 @@ function motif(m, col){
   return out.join('');
 }
 function cardSVG(id){
-  if (id >= 48) return `<span class="art jk">${JOKER_ART[st.jokerArt] || JOKER_ART.fan}</span>`;
+  if (id >= 48) return `<span class="art jk">${JOKER_ART.fan(JOKER_COLS[(id - 48) % 3])}</span>`;
   const i = (C[id].m-1)*4 + id%4, col = i%8, row = Math.floor(i/8);
   return `<span class="art" style="background-position:${(col/7*100).toFixed(3)}% ${(row/5*100).toFixed(3)}%"></span>`;
 }
