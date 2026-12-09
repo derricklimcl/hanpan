@@ -186,7 +186,7 @@ h3:has(+ .log){font-size:14px!important;margin-top:10px!important;color:var(--mu
 .toast{background:rgba(10,16,28,.92);border:1px solid var(--line);padding:8px 14px;border-radius:14px;font-size:15px;box-shadow:0 8px 20px rgba(0,0,0,.5);animation:tin .2s ease-out}
 @keyframes tin{from{opacity:0;transform:translateY(-6px)}}
 #tbar{position:fixed;left:0;right:0;top:0;height:26px;background:rgba(0,0,0,.55);z-index:29}
-#tbar[hidden]{display:none}#tbar .tfill{height:100%;width:100%;background:#2f6b4f;transition:width .25s linear}#tbar.mine .tfill{background:var(--gold)}#tbar.low .tfill{background:var(--red)}
+#tbar[hidden]{display:none}#tbar .tfill{height:100%;width:100%;background:#2f6b4f;transition:width .25s linear}#tbar.mine .tfill{background:var(--gold)}#tbar.low .tfill{background:var(--red)}#tbar.low.mine{animation:tpulse .5s ease-in-out infinite alternate}@keyframes tpulse{to{background:rgba(190,30,45,.6)}}
 #tbar .tlab{position:absolute;inset:0;display:grid;place-items:center;font-size:13px;font-weight:800;color:#fff;text-shadow:0 1px 2px #000}
 body:has(#tbar:not([hidden])) .wrap{padding-top:34px}
 .frb{min-height:30px;padding:0 10px;font-size:13px;margin-left:auto}.frb[aria-pressed=true]{background:rgba(47,107,79,.5)}.lbl li .frb{margin:0 10px 0 auto}.lbl li .frb + .val{margin-left:0}

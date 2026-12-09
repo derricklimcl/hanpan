@@ -11,6 +11,14 @@ document.addEventListener('pointerdown', ()=>{ if (SND.on) actx(); }, { passive:
 function sNoise(ctx, dur){ const b = ctx.createBuffer(1, Math.max(1, Math.ceil(ctx.sampleRate*dur)), ctx.sampleRate); const d = b.getChannelData(0); for (let i=0;i<d.length;i++) d[i] = (Math.random()*2-1) * Math.pow(1 - i/d.length, 3); const s = ctx.createBufferSource(); s.buffer = b; return s; }
 function sBurst(ctx, t, { dur=.06, freq=2500, q=1, type='bandpass', gain=.5 } = {}){ const s = sNoise(ctx, dur), f = ctx.createBiquadFilter(), g = ctx.createGain(); f.type = type; f.frequency.value = freq; f.Q.value = q; g.gain.value = gain; s.connect(f); f.connect(g); g.connect(ctx.destination); s.start(t); }
 function sTone(ctx, t, { f=880, dur=.2, gain=.15, type='sine', attack=.005, slide=0 } = {}){ const o = ctx.createOscillator(), g = ctx.createGain(); o.type = type; o.frequency.setValueAtTime(f, t); if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(20, f*slide), t+dur); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(gain, t+attack); g.gain.exponentialRampToValueAtTime(0.0001, t+dur); o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t+dur+.05); }
+// hard tile knock: a short impulse ringing through a few resonant modes, plus a table thump
+function sClack(ctx, t, { pitch=1, gain=1, thump=.3 } = {}){
+  const j = () => .96 + Math.random()*.08;
+  [[1250,14,1],[2700,18,.7],[4300,22,.45]].forEach(([f,q,m])=>sBurst(ctx, t, { dur:.008, freq:f*pitch*j(), q, gain:gain*m*5 }));
+  sBurst(ctx, t, { dur:.006, freq:5200, q:.7, gain:.3*gain });
+  if (thump) sTone(ctx, t, { f:150*pitch, dur:.06, gain:thump*gain, slide:.6, attack:.001 });
+}
+function sGong(ctx, t, base=98, gain=.16){ [[1,1],[1.5,.6],[2,.45],[2.76,.3]].forEach(([r,m])=>sTone(ctx, t, { f:base*r, dur:2.2-r*.3, gain:gain*m, type:r===1?'triangle':'sine', attack:.01 })); }
 function sfx(k, delay=0){
   if (!SND.on) return; const ctx = actx(); if (!ctx || ctx.state !== 'running') return;
   const t = ctx.currentTime + .01 + delay;
@@ -18,16 +26,46 @@ function sfx(k, delay=0){
     case 'card': sBurst(ctx, t, { dur:.045, freq:3200, q:.7, gain:.8 }); sBurst(ctx, t+.01, { dur:.08, freq:1100, q:.8, gain:.45 }); break;
     case 'hwatu': // thick hwatu cards slapped onto the mat
       sBurst(ctx, t, { dur:.05, freq:2000, q:.6, gain:1 }); sTone(ctx, t, { f:150, dur:.09, gain:.35, slide:.5, attack:.001 }); sBurst(ctx, t+.006, { dur:.1, freq:700, q:.7, gain:.5 }); break;
-    case 'tile': sTone(ctx, t, { f:2350, dur:.07, gain:.22, type:'triangle', attack:.001 }); sTone(ctx, t, { f:3650, dur:.045, gain:.1, type:'triangle', attack:.001 }); sBurst(ctx, t, { dur:.025, freq:4200, q:2, gain:.55 }); break;
+    case 'tile': // tile set down on the table, then settles
+      sClack(ctx, t, { gain:1, thump:.35 }); sClack(ctx, t+.032, { pitch:1.07, gain:.3, thump:0 }); break;
     case 'shuffle': for (let i=0;i<16;i++) sBurst(ctx, t + i*.032 + Math.random()*.012, { dur:.035, freq:2200+Math.random()*1800, q:.6, gain:.32 }); break;
-    case 'tileshuffle': for (let i=0;i<22;i++){ const d = Math.random()*.75; sTone(ctx, t+d, { f:1900+Math.random()*1300, dur:.05, gain:.06+Math.random()*.06, type:'triangle', attack:.001 }); sBurst(ctx, t+d, { dur:.02, freq:3800, q:2, gain:.25 }); } break;
+    case 'tileshuffle': // washing the tiles: lots of clacks over a low rumble
+      for (let i=0;i<55;i++){ const d = Math.random()*1.6; sClack(ctx, t+d, { pitch:.8+Math.random()*.45, gain:.2+Math.random()*.45, thump:Math.random()<.3?.2:0 }); }
+      for (let i=0;i<6;i++) sBurst(ctx, t+i*.27, { dur:.35, freq:260, q:.5, type:'lowpass', gain:.35 }); break;
     case 'chip': [0,.07,.15].forEach((d,i)=>{ sTone(ctx, t+d, { f:3100+i*280, dur:.16, gain:.08, attack:.001 }); sTone(ctx, t+d, { f:5200+i*190, dur:.09, gain:.04, attack:.001 }); }); break;
-    case 'win': [523,659,784,1047].forEach((f,i)=>sTone(ctx, t+i*.1, { f, dur:.4, gain:.12, type:'triangle' })); sfx('chip', .45); break;
+    case 'win': [523,659,784,1047].forEach((f,i)=>sTone(ctx, t+i*.1, { f, dur:.4, gain:.12, type:'triangle' })); sfx('chip', delay+.45); break;
     case 'turn': sTone(ctx, t, { f:880, dur:.25, gain:.07 }); sTone(ctx, t+.12, { f:1320, dur:.32, gain:.06 }); break;
     case 'msg': sTone(ctx, t, { f:620, dur:.09, gain:.09 }); sTone(ctx, t+.07, { f:930, dur:.12, gain:.08 }); break;
-    case 'tick': sTone(ctx, t, { f:1750, dur:.035, gain:.05, type:'square', attack:.001 }); break;
+    case 'tick': sTone(ctx, t, { f:1250, dur:.12, gain:.22, type:'triangle', attack:.002 }); sTone(ctx, t, { f:2500, dur:.06, gain:.04, type:'square', attack:.001 }); break;
+    case 'tick1': sTone(ctx, t, { f:1660, dur:.3, gain:.26, type:'triangle', attack:.002 }); sTone(ctx, t, { f:3320, dur:.1, gain:.05, type:'square', attack:.001 }); break;
     case 'call': [110,165,220,330].forEach((f,i)=>sTone(ctx, t, { f, dur:1.1-i*.15, gain:.09-i*.015, type:i?'sine':'triangle', attack:.004 })); break;
+    // --- mahjong calls ---
+    case 'chow': [0,.07].forEach((d,i)=>sClack(ctx, t+d, { pitch:1.1, gain:.7, thump:.15 })); sTone(ctx, t+.12, { f:660, dur:.25, gain:.06 }); sTone(ctx, t+.2, { f:880, dur:.3, gain:.06 }); break;
+    case 'pung': [0,.09,.18].forEach((d,i)=>sClack(ctx, t+d, { gain:.7+i*.2, thump:.25+i*.1 })); sTone(ctx, t+.2, { f:220, dur:.45, gain:.14, type:'triangle', attack:.002 }); sTone(ctx, t+.2, { f:330, dur:.35, gain:.07, attack:.002 }); break;
+    case 'kong': [0,.08,.16,.24].forEach((d,i)=>sClack(ctx, t+d, { pitch:.95, gain:.55+i*.1, thump:i===3?.55:.25 })); sGong(ctx, t+.27, 82, .14); break;
+    case 'riichi': sClack(ctx, t, { pitch:1.6, gain:.6, thump:0 }); sClack(ctx, t+.05, { pitch:1.5, gain:.4, thump:0 }); sTone(ctx, t+.1, { f:1320, dur:.9, gain:.07 }); sTone(ctx, t+.1, { f:1980, dur:.6, gain:.04 }); break;
+    case 'mjwin': for (let i=0;i<14;i++) sClack(ctx, t+i*.028, { pitch:.9+Math.random()*.2, gain:.55, thump:.2 }); sGong(ctx, t+.42, 98, .17); break;
+    case 'bite': sTone(ctx, t, { f:900, dur:.08, gain:.08, slide:1.6 }); sTone(ctx, t+.1, { f:1100, dur:.1, gain:.08, slide:1.5 }); break;
+    // --- card game calls ---
+    case 'slam': sBurst(ctx, t, { dur:.06, freq:1800, q:.6, gain:1.1 }); sBurst(ctx, t+.05, { dur:.07, freq:2400, q:.6, gain:.9 }); sTone(ctx, t+.05, { f:90, dur:.25, gain:.45, slide:.5, attack:.001 }); break;
+    case 'go': sTone(ctx, t, { f:130, dur:.22, gain:.45, slide:.5, attack:.001 }); sBurst(ctx, t, { dur:.05, freq:900, q:.8, gain:.6 }); sTone(ctx, t+.12, { f:440, dur:.18, gain:.1, type:'triangle' }); sTone(ctx, t+.22, { f:660, dur:.3, gain:.1, type:'triangle' }); break;
+    case 'alert': sTone(ctx, t, { f:988, dur:.12, gain:.2, type:'triangle' }); sTone(ctx, t+.14, { f:1319, dur:.18, gain:.2, type:'triangle' }); break;
+    case 'oops': sTone(ctx, t, { f:330, dur:.4, gain:.06, type:'sawtooth', slide:.5 }); sTone(ctx, t, { f:165, dur:.45, gain:.2, type:'triangle', slide:.6 }); break;
+    case 'reveal': for (let i=0;i<3;i++){ sBurst(ctx, t+i*.13, { dur:.05, freq:3000, q:.7, gain:.7 }); sBurst(ctx, t+i*.13+.01, { dur:.08, freq:1000, q:.8, gain:.4 }); } sTone(ctx, t+.4, { f:523, dur:.4, gain:.08, type:'triangle' }); break;
+    case 'meld': [0,.06,.12].forEach(d=>sClack(ctx, t+d, { pitch:.92, gain:.6, thump:.15 })); sTone(ctx, t+.18, { f:784, dur:.35, gain:.07, type:'triangle' }); break;
   }
+}
+// which sound goes with a table announcement
+function flashSfx(s){
+  const f = String(s.flash||'').replace(/!$/,'').toLowerCase(); if (!f) return null;
+  switch (s.game){
+    case 'mahjong': return { pung:'pung', kong:'kong', chow:'chow', riichi:'riichi', mahjong:'mjwin', 'self-drawn':'mjwin', ron:'mjwin', 'animal bite':'bite', draw:'oops' }[f] || 'call';
+    case 'big2': return f==='last card' ? 'alert' : f==='out' ? null : 'slam';
+    case 'gostop': return / go$/.test(f) ? 'go' : f==='stop' ? 'slam' : f==='ppuk' ? 'oops' : /points/.test(f) ? 'chip' : 'call';
+    case 'rummy': return f==='first meld' ? 'meld' : f==='one tile left' ? 'alert' : null;
+    case 'cpoker': return f==='showdown' ? 'reveal' : null;
+  }
+  return 'call';
 }
 let fxPrev = { seq:null, rid:null, phase:null, mine:false };
 function fxState(s){
@@ -40,10 +78,14 @@ function fxState(s){
   else if (s.seq !== fxPrev.seq){
     if (s.phase==='over' && fxPrev.phase!=='over'){
       const r = s.result || {}; const won = me>=0 && r.winner===me && (!r.gain || r.gain[me] > 0) && !r.draw;
-      sfx(play); sfx(won ? 'win' : 'chip', .25);
+      const fx = flashSfx(s);
+      if (fx) sfx(fx); else sfx(play);
+      sfx(won ? 'win' : 'chip', fx==='mjwin' ? 1.1 : fx ? .5 : .25);
     } else {
-      sfx(play); if (s.game==='gostop') sfx('hwatu', .22);
-      if (s.flash) sfx('call', .15);
+      const fx = flashSfx(s);
+      const call = s.game==='mahjong' && /^(pung|kong|chow|mjwin)$/.test(fx||'');
+      if (!call){ sfx(play); if (s.game==='gostop') sfx('hwatu', .22); }
+      if (fx) sfx(fx, call ? 0 : .15);
     }
   }
   if (mine && !fxPrev.mine && s.seq !== fxPrev.seq && fxPrev.rid !== null) sfx('turn', .35);
@@ -161,11 +203,11 @@ function timerTick(){
   if (!s || !T || !ds.length){ bar.hidden = true; return; }
   const k = timerKey(s); if (st.tseen.key !== k) st.tseen = { key:k, at:Date.now(), fired:false, ticked:-1 };
   const left = T - (Date.now() - st.tseen.at)/1000; const me = myIdx(); const mine = ds.includes(me);
-  bar.hidden = false; bar.classList.toggle('low', left <= 5); bar.classList.toggle('mine', mine);
+  bar.hidden = false; bar.classList.toggle('low', left <= 3); bar.classList.toggle('mine', mine);
   bar.querySelector('.tfill').style.width = Math.max(0, Math.min(100, left/T*100)) + '%';
   const who = mine ? (s.game==='cpoker' ? 'Time to set your hands' : 'Your turn') : ds.map(i=>s.players[i].name).join(', ');
   bar.querySelector('.tlab').textContent = `${who} · ${Math.max(0, Math.ceil(left))}s`;
-  if (mine && left <= 5 && left > 0 && Math.ceil(left) !== st.tseen.ticked){ st.tseen.ticked = Math.ceil(left); sfx('tick'); }
+  if (mine && left <= 3 && left > 0 && Math.ceil(left) !== st.tseen.ticked){ st.tseen.ticked = Math.ceil(left); sfx(st.tseen.ticked===1 ? 'tick1' : 'tick'); }
   if (left <= -1 && !st.tseen.fired && isHost()){ st.tseen.fired = true; timeoutAct(s, ds); }
 }
 setInterval(timerTick, 250);
