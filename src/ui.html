@@ -186,7 +186,7 @@ h3:has(+ .log){font-size:14px!important;margin-top:10px!important;color:var(--mu
 .toast{background:rgba(10,16,28,.92);border:1px solid var(--line);padding:8px 14px;border-radius:14px;font-size:15px;box-shadow:0 8px 20px rgba(0,0,0,.5);animation:tin .2s ease-out}
 @keyframes tin{from{opacity:0;transform:translateY(-6px)}}
 #tbar{position:fixed;left:0;right:0;top:0;height:26px;background:rgba(0,0,0,.55);z-index:29}
-#tbar[hidden]{display:none}#tbar .tfill{height:100%;width:100%;background:#2f6b4f;transition:width .25s linear}#tbar.mine .tfill{background:var(--gold)}#tbar.low .tfill{background:var(--red)}#tbar.low.mine{animation:tpulse .5s ease-in-out infinite alternate}@keyframes tpulse{to{background:rgba(190,30,45,.6)}}
+#tbar[hidden]{display:none}#tbar .tfill{height:100%;width:100%;background:#2f6b4f;transition:width .25s linear}#tbar.mine .tfill{background:var(--gold)}#tbar.low .tfill{background:var(--red)}#tbar.bank .tfill{background:#7a5cc4}#tbar.low.mine{animation:tpulse .5s ease-in-out infinite alternate}@keyframes tpulse{to{background:rgba(190,30,45,.6)}}
 #tbar .tlab{position:absolute;inset:0;display:grid;place-items:center;font-size:13px;font-weight:800;color:#fff;text-shadow:0 1px 2px #000}
 body:has(#tbar:not([hidden])) .wrap{padding-top:34px}
 .frb{min-height:30px;padding:0 10px;font-size:13px;margin-left:auto}.frb[aria-pressed=true]{background:rgba(47,107,79,.5)}.lbl li .frb{margin:0 10px 0 auto}.lbl li .frb + .val{margin-left:0}
@@ -534,7 +534,7 @@ function showFlash(t){ document.querySelectorAll('.flash').forEach(e=>e.remove()
 
 // ===== actions =====
 async function commit(s2){
-  s2 = settleForfeit(s2);
+  s2 = settleForfeit(s2); bankSpend(gs(), s2);
   if (!st.online){ st.local = s2; afterState(); return; }
   const ref = st.db.doc('rooms/'+st.code);
   try { await ref.set({ ...st.room, st: s2, ts: Date.now() }); }
@@ -634,7 +634,7 @@ function bind(){
     if (g==='big2'||g==='mahjong') while (ps.length<4){ const nm = names.find(n=>!ps.some(p=>p.name===n))||'Bot'; ps.push({id:'bot'+rid(5),name:nm,bot:true}); }
     const ns = g==='mahjong' ? MJ.newRound(ps, null, 1, Math.floor(Math.random()*4), st.room.variant||'my') : ENG[g].newRound(ps, null, 1, Math.floor(Math.random()*ps.length)); ns.rid = rid(10); ns.timer = st.room.timer || 0; ns.level = st.room.level || 'beg';
     hostSet({status:'play', players:ps, st: ns}); });
-  on('#next','click',()=>{ const s = gs(); const starter = s.result && !s.result.draw ? s.result.winner : s.starter; const E = ENG[s.game]; const s2 = E.nextRound ? E.nextRound(s) : E.newRound(s.players, s.chips, s.round+1, starter); st.sel=new Set(); st.mjSel=null; s2.rid = rid(10); delete s2.ff; delete s2.ffc; delete s2.ffDone; s2.timer = s.timer || 0; s2.level = s.level || 'beg'; s2.seq = (s.seq||0)+1; st.seen=new Set(); commit(s2); });
+  on('#next','click',()=>{ const s = gs(); const starter = s.result && !s.result.draw ? s.result.winner : s.starter; const E = ENG[s.game]; const s2 = E.nextRound ? E.nextRound(s) : E.newRound(s.players, s.chips, s.round+1, starter); st.sel=new Set(); st.mjSel=null; s2.rid = rid(10); delete s2.ff; delete s2.ffc; delete s2.ffDone; delete s2.bank; s2.timer = s.timer || 0; s2.level = s.level || 'beg'; s2.seq = (s.seq||0)+1; st.seen=new Set(); commit(s2); });
   on('[data-botify]','click',e=>{ const i=+e.currentTarget.dataset.botify; const s = JSON.parse(JSON.stringify(gs())); s.players[i].bot=true; s.players[i].name += ' (auto)'; s.seq++; const ps = st.room.players.map(p=>p.id===s.players[i].id?{...p,bot:true}:p); hostSet({players:ps, st:s}); });
   on('.hand button.card','click',e=>act({t:'play', id:+e.currentTarget.dataset.id}));
   on('.modal button.card','click',e=>act({t:'pick', id:+e.currentTarget.dataset.id}));

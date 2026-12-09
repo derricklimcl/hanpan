@@ -80,6 +80,13 @@ const CP = (() => {
 
   function apply(s0, p, act) {
     const s = clone(s0); s.flash = null; s.seq = (s.seq || 0) + 1;
+    if (act.t === 'foul') { // ran out of time: cards stay as dealt and the hand is fouled
+      if (s.sets[p]) throw new Error('Already set'); const h = s.hands[p];
+      s.sets[p] = { front: h.slice(10, 13), middle: h.slice(5, 10), back: h.slice(0, 5), foul: true };
+      log(s, s.players[p].name + ' ran out of time and fouls this hand.');
+      if (s.sets.every(Boolean)) return showdown(s);
+      return s;
+    }
     if (act.t !== 'set') throw new Error('Illegal');
     if (s.sets[p]) throw new Error('Already set');
     const err = check(s0, p, act); if (err) throw new Error(err);
@@ -91,10 +98,13 @@ const CP = (() => {
 
   function showdown(s) {
     const n = s.n; const pts = s.players.map(() => 0); const pairs = [];
-    const nat = s.sets.map(natural);
+    const nat = s.sets.map(x => x.foul ? null : natural(x));
     for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
       const A = s.sets[i], B = s.sets[j]; const row = { i, j, rows: [], v: 0, note: '' };
-      if (nat[i] || nat[j]) {
+      if (A.foul || B.foul) {
+        if (A.foul && B.foul) row.v = 0; else if (A.foul) row.v = -6; else row.v = 6;
+        row.note = 'foul';
+      } else if (nat[i] || nat[j]) {
         const vi = nat[i] ? nat[i].v : 0, vj = nat[j] ? nat[j].v : 0;
         row.v = vi > vj ? vi : vi < vj ? -vj : 0; row.note = (vi >= vj ? nat[i] : nat[j]).name;
       } else {

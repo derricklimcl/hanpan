@@ -202,19 +202,30 @@ function deciders(s){
   const p = s.players[s.turn]; return p && !p.bot ? [s.turn] : [];
 }
 const timerSecs = s => !s || !s.timer ? 0 : s.game==='cpoker' ? s.timer*4 : s.timer;
+const BANK = window.HP_BANKTEST || 30; // extra seconds per player per round, used up before the default move
+const bankOf = (s, i) => s.game==='cpoker' ? 0 : (s.bank && s.bank[i] != null ? s.bank[i] : BANK);
+// called when a player moves: take any time over the limit out of their bank
+function bankSpend(prev, next){
+  if (!prev || !next || !prev.timer || prev.game==='cpoker' || prev.phase==='over') return;
+  const me = myIdx(); if (me < 0 || prev.turn !== me || timerKey(prev) !== st.tseen.key) return;
+  const over = (Date.now() - st.tseen.at)/1000 - timerSecs(prev); if (over <= 0) return;
+  next.bank = (prev.bank || prev.players.map(()=>BANK)).slice(); next.bank[me] = Math.max(0, Math.round((bankOf(prev, me) - over)*10)/10);
+}
 const timerKey = s => s.game==='cpoker' ? s.rid : s.rid + ':' + s.seq;
 function timerTick(){
   const bar = $('#tbar'); if (!bar) return;
   const s = st.view==='game' ? gs() : null; const T = timerSecs(s); const ds = deciders(s);
   if (!s || !T || !ds.length){ bar.hidden = true; return; }
   const k = timerKey(s); if (st.tseen.key !== k) st.tseen = { key:k, at:Date.now(), fired:false, ticked:-1 };
-  const left = T - (Date.now() - st.tseen.at)/1000; const me = myIdx(); const mine = ds.includes(me);
-  bar.hidden = false; bar.classList.toggle('low', left <= 3); bar.classList.toggle('mine', mine);
-  bar.querySelector('.tfill').style.width = Math.max(0, Math.min(100, left/T*100)) + '%';
+  const left0 = T - (Date.now() - st.tseen.at)/1000; const me = myIdx(); const mine = ds.includes(me);
+  const B = bankOf(s, ds[0]); const inBank = left0 <= 0 && B > 0; const left = inBank ? B + left0 : left0; const full = inBank ? B : T;
+  bar.hidden = false; bar.classList.toggle('low', left <= 3); bar.classList.toggle('mine', mine); bar.classList.toggle('bank', inBank);
+  bar.querySelector('.tfill').style.width = Math.max(0, Math.min(100, left/full*100)) + '%';
   const who = mine ? (s.game==='cpoker' ? 'Time to set your hands' : 'Your turn') : ds.map(i=>s.players[i].name).join(', ');
-  bar.querySelector('.tlab').textContent = `${who} · ${Math.max(0, Math.ceil(left))}s`;
-  if (mine && left <= 3 && left > 0 && Math.ceil(left) !== st.tseen.ticked){ st.tseen.ticked = Math.ceil(left); sfx(st.tseen.ticked===1 ? 'tick1' : 'tick'); }
-  if (left <= -1 && !st.tseen.fired && isHost()){ st.tseen.fired = true; timeoutAct(s, ds); }
+  bar.querySelector('.tlab').textContent = inBank ? `${who} · time bank ${Math.max(0, Math.ceil(left))}s` : `${who} · ${Math.max(0, Math.ceil(left))}s${B>0&&mine?` (+${Math.ceil(B)}s bank)`:''}`;
+  const endsNow = inBank || B <= 0;
+  if (mine && endsNow && left <= 3 && left > 0 && Math.ceil(left) !== st.tseen.ticked){ st.tseen.ticked = Math.ceil(left); sfx(st.tseen.ticked===1 ? 'tick1' : 'tick'); }
+  if (endsNow && left <= -1 && !st.tseen.fired && isHost()){ st.tseen.fired = true; timeoutAct(s, ds); }
 }
 setInterval(timerTick, 250);
 // time-outs: Big Two passes, Tile Rummy draws a tile; elsewhere the computer moves and that player gets no winnings this round
@@ -223,27 +234,31 @@ function markForfeit(s, i){
 }
 async function timeoutAct(s0, ds){
   const cur = gs(); if (!cur || timerKey(cur) !== timerKey(s0)) return;
-  const E = ENG[cur.game]; let s = cur; const names = [];
+  const E = ENG[cur.game]; let s = cur;
   try {
     if (cur.game==='cpoker'){
+      const names = [];
       for (const i of ds){
         if (s.sets[i]) continue; const sub = (st.cpSubs||{})[s.players[i].id];
         if (sub && sub.rid===s.rid) continue;
-        s = CP.apply(s, i, CP.bot(s, i)); markForfeit(s, i); names.push(s.players[i].name);
+        s = CP.apply(s, i, { t:'foul' }); names.push(s.players[i].name);
       }
       if (!names.length) return;
-      s.log.push(names.join(', ') + ' ran out of time, so the computer arranged their hands. No winnings for them this round.');
     } else {
-      const i = cur.turn; let how = '', ff = false; s = null;
-      const tryAct = a => { try { return E.apply(cur, i, a); } catch(e){ return null; } };
-      if (cur.game==='big2'){
-        if (cur.cur){ s = tryAct({ t:'pass' }); how = 'they passed'; }
-        else { const low = Math.min(...cur.hands[i]); s = tryAct({ t:'play', ids:[low] }); how = 'their lowest card was played (a lead cannot pass)'; }
-      } else if (cur.game==='rummy'){ s = tryAct({ t:'draw' }); how = 'they drew a tile'; }
-      else if (cur.game==='mahjong' && cur.phase==='claim'){ s = tryAct({ t:'pass' }); how = 'they passed'; }
-      if (!s){ s = E.apply(cur, i, E.bot(cur, i)); how = 'the computer played for them. No winnings for them this round'; ff = true; }
-      if (ff) markForfeit(s, i);
+      const i = cur.turn; const h = cur.hands[i] || []; let a, how;
+      if (cur.game==='big2'){ if (cur.cur){ a = { t:'pass' }; how = 'they passed'; } else { a = { t:'play', ids:[Math.min(...h)] }; how = 'their lowest card was played (a lead cannot pass)'; } }
+      else if (cur.game==='rummy'){ a = { t:'draw' }; how = 'they drew a tile'; }
+      else if (cur.game==='mahjong'){
+        if (cur.phase==='claim'){ a = { t:'pass' }; how = 'they passed'; }
+        else { const id = cur.drew && h.includes(cur.drawn) ? cur.drawn : h.at(-1); a = { t:'discard', id }; how = 'the tile they drew was discarded'; }
+      } else if (cur.game==='gostop'){
+        if (cur.phase==='gostop'){ a = { t:'stop' }; how = 'they called Stop'; }
+        else if (cur.phase==='choose'){ a = { t:'pick', id: cur.pend.opts[0] }; how = 'the first matching card was taken'; }
+        else { a = { t:'play', id: h[0] }; how = 'their first card was played'; }
+      }
+      s = E.apply(cur, i, a);
       s.log.push(cur.players[i].name + ' ran out of time, so ' + how + '.');
+      s.bank = (cur.bank || cur.players.map(()=>BANK)).slice(); s.bank[i] = 0;
     }
   } catch(e){ console.warn('timeout', e); return; }
   await commit(s);
