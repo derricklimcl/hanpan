@@ -207,6 +207,11 @@ body:has(#tbar:not([hidden])) .wrap{padding-top:34px}
 .gnav{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:4px}.gdots{display:flex;gap:6px}
 .gdot{width:12px;height:12px;border-radius:50%;border:0;padding:0;background:rgba(255,255,255,.25);cursor:pointer}.gdot[aria-pressed=true]{background:var(--gold)}
 @media(max-width:600px){.gpic{--cw:44px;--rw:34px;min-height:180px;padding:14px 8px;gap:10px 10px}.gpic.mahjong .tile{--tw:26px}.gh{font-size:19px}.gp{font-size:15px}.gg figcaption{font-size:12px}.gtabs .btn{font-size:12px;padding:0 8px}}
+.acct{gap:8px;margin:0 0 10px;align-items:center;flex-wrap:wrap}
+.hrow{gap:6px;margin:8px 0 0;align-items:center;flex-wrap:wrap}.hrow .hat{font-weight:800;color:var(--gold)}.hrow input{max-width:200px}
+.frb.ok{color:#7fd39b;font-weight:700}.linkbtn{background:none;border:0;color:var(--gold);text-decoration:underline;cursor:pointer;font:inherit;padding:0}
+.pubnote{background:rgba(79,157,224,.12);border:1px solid rgba(79,157,224,.35);border-radius:10px;padding:8px 10px;margin:0 0 10px}
+.friends .plist li{align-items:center}
 </style>
 </head>
 <body>
@@ -292,6 +297,7 @@ const GAMES = [
 ];
 /*PROFILE*/
 /*EXTRAS*/
+/*SOCIAL*/
 /*GUIDE*/
 
 // current game state (online room or local practice)
@@ -304,7 +310,7 @@ function render(){
   const v = st.view;
   chatPark();
   $('#app').innerHTML = v === 'lobby' ? lobbyView() : v === 'wait' ? waitView() : tableView();
-  bind(); extrasRender();
+  bind(); extrasRender(); socialRender();
 }
 
 function lobbyView(){
@@ -320,7 +326,9 @@ function lobbyView(){
     <div>
       <h1>Hanpan: card night with friends</h1>
       <p class="muted" style="max-width:52ch">Go-Stop, Big Two, Mahjong, Tile Rummy and Chinese Poker. Open a room, send the code and play live, or practise against the computer.</p>
+      ${acctHTML()}
       ${profileCard()}
+      ${handleHTML()}
       <div class="games" role="group" aria-label="Game">
         ${GAMES.map(g=>`<button class="game" data-game="${g.id}" aria-pressed="${st.game===g.id}" ${g.ready?'':'disabled'}><b>${g.name}</b><span class="small muted">${g.sub}</span><br><span class="tag">${g.ready?'Ready':'Coming next'}</span></button>`).join('')}
       </div>
@@ -331,12 +339,14 @@ function lobbyView(){
         <input id="code" maxlength="4" value="${esc(code)}" placeholder="Room code" style="max-width:150px;text-transform:uppercase" autocomplete="off" aria-label="Room code">
         <button class="btn" id="join" ${st.db?'':'disabled'}>Join room</button>
       </div>
+      <div class="row lobbyacts" style="margin-top:10px"><button class="btn" id="quick" ${st.db&&!st.qm?'':'disabled'}>🌐 Find players online</button><span class="small muted">${esc(st.qm || 'Join a table with other players looking for a game.')}</span></div>
       <p class="small muted" style="margin:8px 0 0">Playing alone? Create a room and add computer players.</p>
       <p class="err" role="alert">${esc(st.err)}</p>
       ${st.db?'':'<p class="small muted">Online rooms switch on once you are signed in to this page. Until then, Create a room starts a game against the computer.</p>'}
     </div>
     <div class="fan" aria-hidden="true">${fan}</div>
   </div>
+  ${friendsHTML()}
   ${lbHTML()}
   ${rulesHTML(st.game)}
   </div>`;
@@ -373,6 +383,7 @@ function waitView(){
     <div class="panel">
       <h3>Players ${ps.length}/${max}</h3>
       ${seatsPicker()}
+      ${socialWaitNote()}
       <ul class="plist">${ps.map(p=>`<li><span class="nmav">${pAv(p)}${esc(p.name)}${p.id===st.me.id?' (you)':''}${p.id===r.host?' · host':''}</span><span class="muted small">${p.bot?'computer':(p.uid&&p.id!==st.me.id?friendBtn(p.uid)+' ':'')+'ready'}</span></li>`).join('')}
       ${Array.from({length:Math.max(0,max-ps.length)},()=>'<li class="muted"><span>Waiting for a player…</span></li>').join('')}</ul>
       ${host?`<div class="row"><button class="btn" id="addbot" ${ps.length>=max?'disabled':''}>Add computer player</button><button class="btn pri" id="start" ${ps.length<2?'disabled':''}>Start game</button></div>${(r.game==='big2'||r.game==='mahjong')&&ps.length<4?'<p class="small muted">Empty seats are filled by the computer when you start.</p>':''}`:'<p class="muted">Waiting for the host to start…</p>'}
@@ -551,12 +562,12 @@ function startPractice(){
 }
 function saveName(){ const v = ($('#nm')?.value||'').trim().slice(0,16); if (v){ st.me.name=v; ls('hp-name', v); saveProfile(); } }
 const CODECH = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
-async function createRoom(){
+async function createRoom(opts){ opts = opts && opts.pub ? opts : {};
   saveName(); if (!st.me.name){ st.err='Type your name first.'; return render(); }
   if (!st.db){ st.seats = SEATS[st.game] ? Math.max(...SEATS[st.game]) : 4; return startPractice(); }
   st.seats = SEATS[st.game] ? Math.max(...SEATS[st.game]) : 4;
   let code; for (let i=0;i<6;i++){ code = Array.from({length:4},()=>CODECH[Math.floor(Math.random()*CODECH.length)]).join(''); const s = await st.db.doc('rooms/'+code).get(); if (!s.exists || Date.now()-(s.data().ts||0) > 864e5) break; }
-  const room = { code, game:st.game, variant:st.mjv, level:st.level, host:st.me.id, seats:SEATS[st.game]?st.seats:4, players:[meP()], status:'wait', st:null, ts:Date.now() };
+  const room = { code, game:st.game, variant:st.mjv, level:opts.pub?'beg':st.level, host:st.me.id, seats:SEATS[st.game]?st.seats:4, players:[meP()], status:'wait', st:null, ts:Date.now() }; if (opts.pub){ room.pub = true; room.timer = 15; }
   try { await st.db.doc('rooms/'+code).set(room); } catch(e){ st.err = e?.code==='invalid_argument' ? 'Your access to this page is view-only. The owner needs to make you a Contributor or Editor.' : 'Could not create the room. Try again.'; return render(); }
   enterRoom(code);
 }
@@ -564,18 +575,22 @@ async function joinRoom(){
   saveName(); const code = ($('#code').value||'').trim().toUpperCase();
   if (!st.me.name){ st.err='Type your name first.'; return render(); }
   if (!/^[A-Z]{4}$/.test(code)){ st.err='Room codes are 4 letters.'; return render(); }
+  return joinCode(code, false);
+}
+async function joinCode(code, quiet){
+  const fail = m => { if (!quiet){ st.err = m; render(); } return false; };
   const ref = st.db.doc('rooms/'+code);
   try {
     let lease; for (let i=0;i<6;i++){ lease = await ref.acquire({holder:st.me.id, ttlMs:4000}); if (lease.acquired) break; await new Promise(r=>setTimeout(r,800)); }
-    const snap = await ref.get(); if (!snap.exists){ st.err='No room with that code.'; return render(); }
+    const snap = await ref.get(); if (!snap.exists) return fail('No room with that code.');
     const d = JSON.parse(JSON.stringify(snap.data()));
     if (!d.players.some(p=>p.id===st.me.id)){
-      if (d.status!=='wait'){ st.err='That game has already started.'; return render(); }
-      if (d.players.length >= (d.seats||3)){ st.err='That room is full.'; return render(); }
+      if (d.status!=='wait') return fail('That game has already started.');
+      if (d.players.length >= (d.seats||3)) return fail('That room is full.');
       d.players.push(meP()); d.ts = Date.now(); await ref.set(d);
     }
-    enterRoom(code);
-  } catch(e){ st.err = e?.code==='invalid_argument' ? 'Your access to this page is view-only, so you cannot join. Ask the owner to make you a Contributor or Editor.' : 'Could not join. Try again.'; render(); }
+    enterRoom(code); return true;
+  } catch(e){ return fail(e?.code==='invalid_argument' ? 'Your access to this page is view-only, so you cannot join. Ask the owner to make you a Contributor or Editor.' : 'Could not join. Try again.'); }
 }
 function enterRoom(code){
   st.code = code; st.online = true; st.err=''; st.view='wait'; st.lastSeq=-1; st.seen=new Set();
@@ -599,7 +614,7 @@ async function leave(){
     if (r && r.status==='wait'){ const d = JSON.parse(JSON.stringify(r)); d.players = d.players.filter(p=>p.id!==st.me.id); try { if (!d.players.filter(p=>!p.bot).length) await st.db.doc('rooms/'+st.code).delete(); else { if (d.host===st.me.id) d.host = d.players.find(p=>!p.bot).id; await st.db.doc('rooms/'+st.code).set(d); } } catch(e){} }
     try { history.replaceState(null,'',location.pathname); } catch(e){}
   }
-  st.online=false; st.room=null; st.local=null; st.view='lobby'; st.err=''; render();
+  st.online=false; st.room=null; st.local=null; st.view='lobby'; st.err=''; st.autoStarted=null; render();
 }
 async function hostSet(patch){ try { await st.db.doc('rooms/'+st.code).set({ ...JSON.parse(JSON.stringify(st.room)), ...patch, ts:Date.now() }); } catch(e){ st.err='Could not update the room.'; render(); } }
 
@@ -634,7 +649,7 @@ function bind(){
     else if (k==='kong' && d.tt!=null) act({t:'kong', tt:+d.tt});
     else if (k==='chow') act({t:'chow', st:+d.st});
     else act({t:k}); });
-  rkBind(on); profBind(on); extrasBind(on); if (gs()?.game==='cpoker') cpBind(on);
+  rkBind(on); profBind(on); extrasBind(on); socialBind(on); if (gs()?.game==='cpoker') cpBind(on);
   on('#b2sort','click',()=>{ st.sortBy = st.sortBy==='rank'?'suit':'rank'; render(); });
 }
 
@@ -646,7 +661,7 @@ render();
     st.db = db || null; st.user = user || null;
     if (user){ const uid = await user.id(); if (uid && /^[A-Za-z0-9_.~:@+-]{1,180}$/.test(uid)) st.uid = uid; if (uid && !ss('hp-pid-u')){ st.me.id = uid + '-' + rid(4); ss('hp-pid', st.me.id); ss('hp-pid-u','1'); } }
     try { st.assets = await window.claude.use('assets'); } catch(e){ st.assets = null; }
-    if (st.db){ lbSubscribe(); if (st.uid && st.me.name) saveProfile(); }
+    if (st.db){ await socialInit(); lbSubscribe(); if (st.uid && st.me.name) saveProfile(); }
   } catch(e){ st.db = null; }
   if (st.view==='lobby') render();
 })();

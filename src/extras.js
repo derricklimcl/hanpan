@@ -274,7 +274,9 @@ function toggleFriend(uid){
   st.profile.fr = isFriend(uid) ? st.profile.fr.filter(x=>x!==uid) : [...st.profile.fr, uid].slice(-80);
   saveProfile(); render();
 }
-const friendBtn = uid => !uid || !st.uid || uid===st.uid ? '' : `<button class="btn small frb" data-fr="${esc(uid)}" aria-pressed="${isFriend(uid)}">${isFriend(uid)?'✓ Friend':'+ Friend'}</button>`;
+const friendBtn = uid => !uid || !st.uid || uid===st.uid ? '' : isFriend(uid) ? `<span class="small frb ok">✓ Friend</span>`
+  : (typeof reqOut==='function' && reqOut(uid)) ? `<span class="small muted frb">Requested</span>`
+  : `<button class="btn small frb" data-fr="${esc(uid)}">${(typeof reqIn==='function' && reqIn(uid)) ? 'Accept friend' : '+ Add friend'}</button>`;
 
 function extrasRender(){
   chatPlace(); chatWatch(); dockUpdate();
@@ -285,6 +287,6 @@ function extrasBind(on){
   on('[data-rseats]','click',e=>{ const k = +e.currentTarget.dataset.rseats; if (st.room) st.room.seats = k; render(); hostSet({ seats: k }); });
   on('[data-timer]','click',e=>{ const n = +e.currentTarget.dataset.timer; if (st.room) st.room.timer = n; render(); hostSet({ timer: n }); });
   on('[data-lvl]','click',e=>{ const v = e.currentTarget.dataset.lvl; st.level = v; ls('hp-level', v); if (st.view==='wait' && st.room && st.room.host===st.me.id){ st.room.level = v; render(); hostSet({ level: v }); } else { saveName(); render(); } });
-  on('[data-fr]','click',e=>{ e.stopPropagation(); toggleFriend(e.currentTarget.dataset.fr); });
+  on('[data-fr]','click',e=>{ e.stopPropagation(); sendReq(e.currentTarget.dataset.fr); });
   on('[data-lbs]','click',e=>{ st.lb.scope = e.currentTarget.dataset.lbs; ls('hp-lbscope', st.lb.scope); saveName(); render(); });
 }

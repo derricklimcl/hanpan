@@ -33,7 +33,7 @@ function avatarHTML(av0, size=28){
 const pAv = (pl, size=26) => avatarHTML(pl && pl.av ? pl.av : (pl && pl.bot ? { k:'p', i: (pl.name||'').length*5 % 12, c: (pl.name||'').charCodeAt(0) % 8 } : null), size);
 
 // ----- profile -----
-st.profile = (()=>{ try { const p = JSON.parse(ls('hp-profile')||'null'); if (p) return { name: String(p.name||'').slice(0,16), av: cleanAv(p.av), fr: Array.isArray(p.fr) ? p.fr.filter(x=>typeof x==='string' && x.length<80).slice(-80) : [] }; } catch(e){} return { name: st.me.name||'', av: { k:'p', i: Math.floor(Math.random()*12), c: Math.floor(Math.random()*8) }, fr: [] }; })();
+st.profile = (()=>{ try { const p = JSON.parse(ls('hp-profile')||'null'); if (p) return { name: String(p.name||'').slice(0,16), av: cleanAv(p.av), fr: Array.isArray(p.fr) ? p.fr.filter(x=>typeof x==='string' && x.length<80).slice(-80) : [], h: typeof p.h==='string' ? p.h : '' }; } catch(e){} return { name: st.me.name||'', av: { k:'p', i: Math.floor(Math.random()*12), c: Math.floor(Math.random()*8) }, fr: [], h: '' }; })();
 if (!st.me.name && st.profile.name) st.me.name = st.profile.name;
 st.profile.name = st.me.name || st.profile.name;
 const meP = () => ({ id: st.me.id, name: st.me.name || 'Player', uid: st.uid || null, av: st.profile.av });
@@ -42,9 +42,9 @@ function saveProfile(){
   st.profile.name = st.me.name;
   ls('hp-profile', JSON.stringify(st.profile));
   if (!st.db || !st.uid) return;
-  const sig = JSON.stringify([st.profile.name, st.profile.av, st.profile.fr]); if (sig === st.profSig) return; st.profSig = sig;
+  const sig = JSON.stringify([st.profile.name, st.profile.av, st.profile.fr, st.profile.h]); if (sig === st.profSig) return; st.profSig = sig;
   clearTimeout(profTimer);
-  profTimer = setTimeout(()=>{ st.db.doc('profiles/'+st.uid).set({ name: st.profile.name, av: st.profile.av, fr: st.profile.fr || [], at: Date.now() }).catch(()=>{ st.profSig = null; }); }, 600);
+  profTimer = setTimeout(()=>{ st.db.doc('profiles/'+st.uid).set({ name: st.profile.name, av: st.profile.av, fr: st.profile.fr || [], h: st.profile.h || '', at: Date.now() }).catch(()=>{ st.profSig = null; }); }, 600);
 }
 function profileCard(){
   const av = st.profile.av;
@@ -110,7 +110,7 @@ const LBT = [['earn','Top earners'],['week','This week'],['rate','Win rate'],['b
 function lbSubscribe(){
   if (!st.db || st.lbSub) return; st.lbSub = true;
   st.db.collection('stats').onSnapshot(snap=>{ st.lb.stats = snap.docs.map(d=>({ id:d.id, ...d.data() })); st.lb.loaded = true; if (st.view==='lobby') render(); }, ()=>{});
-  st.db.collection('profiles').onSnapshot(snap=>{ const m = {}; snap.docs.forEach(d=>{ const x = d.data(); m[d.id] = { name: String(x.name||'Player').slice(0,16), av: cleanAv(x.av) }; if (d.id===st.uid && !st.frMerged && Array.isArray(x.fr)){ st.frMerged = true; const add = x.fr.filter(u=>typeof u==='string' && !st.profile.fr.includes(u)); if (add.length){ st.profile.fr = [...st.profile.fr, ...add].slice(-80); ls('hp-profile', JSON.stringify(st.profile)); } } }); st.lb.profiles = m; if (st.view==='lobby') render(); }, ()=>{});
+  st.db.collection('profiles').onSnapshot(snap=>{ const m = {}; snap.docs.forEach(d=>{ const x = d.data(); m[d.id] = { name: String(x.name||'Player').slice(0,16), av: cleanAv(x.av), h: typeof x.h==='string' && /^[a-z0-9_]{3,15}$/.test(x.h) ? x.h : '' }; if (d.id===st.uid && !st.frMerged && Array.isArray(x.fr)){ st.frMerged = true; const add = x.fr.filter(u=>typeof u==='string' && !st.profile.fr.includes(u)); if (add.length){ st.profile.fr = [...st.profile.fr, ...add].slice(-80); ls('hp-profile', JSON.stringify(st.profile)); } } }); st.lb.profiles = m; if (st.view==='lobby') render(); }, ()=>{});
 }
 function lbRows(){
   const { game, type } = st.lb; const wid = weekId(); const rows = [];
@@ -137,7 +137,7 @@ function lbRows(){
 function lbHTML(){
   const rows = st.db ? lbRows() : [];
   const fmt = v => st.lb.type==='rate' ? Math.round(v*100)+'%' : st.lb.type==='streak' ? v+' in a row' : (v>0&&st.lb.type!=='best'?'+':'')+(Math.round(v*10)/10).toLocaleString()+' chips';
-  const empty = st.db && st.lb.loaded && st.lb.scope==='friends' && !(st.profile.fr||[]).length ? 'No friends yet. Tap + Friend next to someone on the Everyone board or in a game room.' : !st.db ? 'Leaderboards switch on once you are signed in to this page.' : !st.lb.loaded ? 'Loading…' : st.lb.type==='rate' ? 'Win rate shows players with at least 10 rounds.' : 'No results yet. Finish a round to get on the board.';
+  const empty = st.db && st.lb.loaded && st.lb.scope==='friends' && !(st.profile.fr||[]).length ? 'No friends yet. Add friends by username in the Friends box above.' : !st.db ? 'Leaderboards switch on once you are signed in to this page.' : !st.lb.loaded ? 'Loading…' : st.lb.type==='rate' ? 'Win rate shows players with at least 10 rounds.' : 'No results yet. Finish a round to get on the board.';
   return `<section class="panel lb" style="margin-top:24px" aria-label="Leaderboards">
     <div class="top" style="margin-bottom:6px"><h2>Leaderboards</h2>
       <div class="row lbg">${[['all','All games'],...GAMES.filter(g=>g.ready).map(g=>[g.id,g.name])].map(([k,n])=>`<button class="btn small" data-lbg="${k}" aria-pressed="${st.lb.game===k}">${n}</button>`).join('')}</div></div>

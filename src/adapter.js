@@ -1,7 +1,7 @@
 // Hanpan standalone: provides window.claude.use('db' | 'user' | 'assets') on top of Firebase
 import { initializeApp } from 'firebase/app';
-import { getAuth, signInAnonymously, connectAuthEmulator } from 'firebase/auth';
-import { initializeFirestore, doc, getDoc, setDoc, deleteDoc, onSnapshot, collection, getDocs, runTransaction, connectFirestoreEmulator } from 'firebase/firestore';
+import { getAuth, signInAnonymously, connectAuthEmulator, GoogleAuthProvider, linkWithPopup, signInWithPopup, signInWithCredential, signOut, linkWithCredential } from 'firebase/auth';
+import { initializeFirestore, doc, getDoc, setDoc, deleteDoc, onSnapshot, collection, getDocs, runTransaction, connectFirestoreEmulator, query, where } from 'firebase/firestore';
 
 let ready = null;
 function start() {
@@ -23,7 +23,10 @@ function start() {
 
 // Firestore cannot hold arrays inside arrays, so each document is stored as JSON text.
 const enc = d => ({ j: JSON.stringify(d), t: Date.now() });
-const dec = s => { if (!s.exists()) return undefined; const v = s.data(); try { return JSON.parse(v.j); } catch (e) { return undefined; } };
+const dec = s => { if (!s.exists()) return undefined; const v = s.data(); if (v.j === undefined) { const { t, ...rest } = v; return rest; } try { return JSON.parse(v.j); } catch (e) { return undefined; } };
+// usernames and friend requests keep plain fields so the security rules can check who wrote them
+const PLAIN = /^(handles|freq)\//;
+const encFor = (path, d) => PLAIN.test(path) ? { ...JSON.parse(JSON.stringify(d)), t: Date.now() } : enc(d);
 const wrap = s => { const d = dec(s); return { id: s.id, exists: d !== undefined, data: () => d, metadata: { fromCache: s.metadata.fromCache, hasPendingWrites: s.metadata.hasPendingWrites } }; };
 const qwrap = q => { const docs = q.docs.map(wrap).filter(d => d.exists); return { docs, size: docs.length, empty: !docs.length, metadata: { fromCache: q.metadata.fromCache } }; };
 
@@ -33,8 +36,8 @@ function makeDb({ auth, fs }) {
     return {
       id: ref.id, path,
       get: async () => wrap(await getDoc(ref)),
-      set: async d => { await setDoc(ref, enc(d)); },
-      update: async d => { const cur = dec(await getDoc(ref)) || {}; await setDoc(ref, enc({ ...cur, ...d })); },
+      set: async d => { await setDoc(ref, encFor(path, d)); },
+      update: async d => { const cur = dec(await getDoc(ref)) || {}; await setDoc(ref, encFor(path, { ...cur, ...d })); },
       delete: async () => { await deleteDoc(ref); },
       acquire: async ({ holder, ttlMs = 4000 } = {}) => {
         const lref = doc(fs, 'leases/' + path.replace(/\//g, '~'));
@@ -55,6 +58,10 @@ function makeDb({ auth, fs }) {
     path, doc: id => D(path + '/' + id),
     get: async () => qwrap(await getDocs(collection(fs, path))),
     onSnapshot: (f, err) => onSnapshot(collection(fs, path), q => f(qwrap(q)), e => err && err(e)),
+    where: (field, op, val) => { const q = query(collection(fs, path), where(field, op, val)); return {
+      get: async () => qwrap(await getDocs(q)),
+      onSnapshot: (f, err) => onSnapshot(q, r => f(qwrap(r)), e => err && err(e)),
+    }; },
   });
   return Object.freeze({ doc: D, collection: C });
 }
@@ -80,6 +87,31 @@ async function shrink(blob) {
   return c.toDataURL('image/jpeg', 0.8);
 }
 
+// sign-in: everyone starts as a guest; Google sign-in keeps the guest's stats by linking the account
+window.HP_AUTH = {
+  info: async () => { const { auth } = await start(); const u = auth.currentUser; const g = u && u.providerData.find(p => p.providerId === 'google.com');
+    return { guest: !g, name: g ? (g.displayName || '') : '', email: g ? (g.email || '') : '', photo: g ? (g.photoURL || '') : '' }; },
+  google: async () => {
+    const { auth } = await start(); const prov = new GoogleAuthProvider(); prov.setCustomParameters({ prompt: 'select_account' });
+    const u = auth.currentUser;
+    try {
+      if (u && u.isAnonymous) await linkWithPopup(u, prov); else await signInWithPopup(auth, prov);
+      return { ok: true, switched: false };
+    } catch (e) {
+      if (e && (e.code === 'auth/credential-already-in-use' || e.code === 'auth/email-already-in-use')) {
+        const cred = GoogleAuthProvider.credentialFromError(e); if (!cred) throw e;
+        await signInWithCredential(auth, cred); return { ok: true, switched: true };
+      }
+      throw e;
+    }
+  },
+  signOut: async () => { const { auth } = await start(); await signOut(auth); },
+};
+if (window.HP_EMU) window.HP_AUTH.emuGoogle = async (sub, name) => { // emulator only: fake Google account for tests
+  const { auth } = await start(); const cred = GoogleAuthProvider.credential(JSON.stringify({ sub, email: sub + '@example.com', name, email_verified: true }));
+  try { await linkWithCredential(auth.currentUser, cred); return { switched: false }; }
+  catch (e) { const c2 = GoogleAuthProvider.credentialFromError(e) || cred; await signInWithCredential(auth, c2); return { switched: true }; }
+};
 window.HP_STANDALONE = true;
 window.claude = Object.freeze({
   use: async name => {
