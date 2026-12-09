@@ -19,6 +19,10 @@ function sClack(ctx, t, { pitch=1, gain=1, thump=.3 } = {}){
   if (thump) sTone(ctx, t, { f:150*pitch, dur:.06, gain:thump*gain, slide:.6, attack:.001 });
 }
 function sGong(ctx, t, base=98, gain=.16){ [[1,1],[1.5,.6],[2,.45],[2.76,.3]].forEach(([r,m])=>sTone(ctx, t, { f:base*r, dur:2.2-r*.3, gain:gain*m, type:r===1?'triangle':'sine', attack:.01 })); }
+function sTaiko(ctx, t, gain=.6){ gain *= .8; sTone(ctx, t, { f:72, dur:.55, gain, slide:.6, attack:.002 }); sTone(ctx, t, { f:140, dur:.15, gain:gain*.4, slide:.5, attack:.001 }); sBurst(ctx, t, { dur:.06, freq:400, q:.6, type:'lowpass', gain:gain*.9 }); }
+function sMarimba(ctx, t, notes, gain=.1, step=.06){ notes.forEach((f,i)=>{ sTone(ctx, t+i*step, { f, dur:.5, gain, attack:.002 }); sTone(ctx, t+i*step, { f:f*4, dur:.08, gain:gain*.25, attack:.001 }); }); }
+// the caller says it out loud, like at a real table
+function sayCall(text){ try { if (!SND.on || !window.speechSynthesis || !text) return; const u = new SpeechSynthesisUtterance(text); u.rate = 1.15; u.pitch = 1.05; u.volume = .9; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch(e){} }
 function sfx(k, delay=0){
   if (!SND.on) return; const ctx = actx(); if (!ctx || ctx.state !== 'running') return;
   const t = ctx.currentTime + .01 + delay;
@@ -39,20 +43,20 @@ function sfx(k, delay=0){
     case 'tick': sTone(ctx, t, { f:1250, dur:.12, gain:.22, type:'triangle', attack:.002 }); sTone(ctx, t, { f:2500, dur:.06, gain:.04, type:'square', attack:.001 }); break;
     case 'tick1': sTone(ctx, t, { f:1660, dur:.3, gain:.26, type:'triangle', attack:.002 }); sTone(ctx, t, { f:3320, dur:.1, gain:.05, type:'square', attack:.001 }); break;
     case 'call': [110,165,220,330].forEach((f,i)=>sTone(ctx, t, { f, dur:1.1-i*.15, gain:.09-i*.015, type:i?'sine':'triangle', attack:.004 })); break;
-    // --- mahjong calls ---
-    case 'chow': [0,.07].forEach((d,i)=>sClack(ctx, t+d, { pitch:1.1, gain:.7, thump:.15 })); sTone(ctx, t+.12, { f:660, dur:.25, gain:.06 }); sTone(ctx, t+.2, { f:880, dur:.3, gain:.06 }); break;
-    case 'pung': [0,.09,.18].forEach((d,i)=>sClack(ctx, t+d, { gain:.7+i*.2, thump:.25+i*.1 })); sTone(ctx, t+.2, { f:220, dur:.45, gain:.14, type:'triangle', attack:.002 }); sTone(ctx, t+.2, { f:330, dur:.35, gain:.07, attack:.002 }); break;
-    case 'kong': [0,.08,.16,.24].forEach((d,i)=>sClack(ctx, t+d, { pitch:.95, gain:.55+i*.1, thump:i===3?.55:.25 })); sGong(ctx, t+.27, 82, .14); break;
-    case 'riichi': sClack(ctx, t, { pitch:1.6, gain:.6, thump:0 }); sClack(ctx, t+.05, { pitch:1.5, gain:.4, thump:0 }); sTone(ctx, t+.1, { f:1320, dur:.9, gain:.07 }); sTone(ctx, t+.1, { f:1980, dur:.6, gain:.04 }); break;
-    case 'mjwin': for (let i=0;i<14;i++) sClack(ctx, t+i*.028, { pitch:.9+Math.random()*.2, gain:.55, thump:.2 }); sGong(ctx, t+.42, 98, .17); break;
-    case 'bite': sTone(ctx, t, { f:900, dur:.08, gain:.08, slide:1.6 }); sTone(ctx, t+.1, { f:1100, dur:.1, gain:.08, slide:1.5 }); break;
-    // --- card game calls ---
-    case 'slam': sBurst(ctx, t, { dur:.06, freq:1800, q:.6, gain:1.1 }); sBurst(ctx, t+.05, { dur:.07, freq:2400, q:.6, gain:.9 }); sTone(ctx, t+.05, { f:90, dur:.25, gain:.45, slide:.5, attack:.001 }); break;
-    case 'go': sTone(ctx, t, { f:130, dur:.22, gain:.45, slide:.5, attack:.001 }); sBurst(ctx, t, { dur:.05, freq:900, q:.8, gain:.6 }); sTone(ctx, t+.12, { f:440, dur:.18, gain:.1, type:'triangle' }); sTone(ctx, t+.22, { f:660, dur:.3, gain:.1, type:'triangle' }); break;
+    // --- calls: drums, marimba and gongs, nothing like a tile or card ---
+    case 'chow': sTaiko(ctx, t, .45); sMarimba(ctx, t+.05, [523,784]); break;
+    case 'pung': sTaiko(ctx, t, .7); sMarimba(ctx, t+.08, [392,494,587], .09); break;
+    case 'kong': sTaiko(ctx, t, .7); sTaiko(ctx, t+.16, .85); sGong(ctx, t+.2, 82, .16); break;
+    case 'riichi': sTone(ctx, t, { f:1320, dur:1.2, gain:.12 }); sTone(ctx, t, { f:1980, dur:.8, gain:.06 }); sTone(ctx, t, { f:3170, dur:.5, gain:.03 }); break;
+    case 'mjwin': [0,.1,.2,.3].forEach((d,i)=>sTaiko(ctx, t+d, .4+i*.12)); sGong(ctx, t+.42, 98, .17); break;
+    case 'bite': sTone(ctx, t, { f:900, dur:.08, gain:.12, slide:1.6 }); sTone(ctx, t+.1, { f:1100, dur:.1, gain:.12, slide:1.5 }); break;
+    case 'slam': sTaiko(ctx, t, .8); [262,330,392].forEach(f=>sTone(ctx, t+.04, { f, dur:.5, gain:.05, type:'sawtooth', attack:.02 })); break;
+    case 'go': sTaiko(ctx, t, .7); sTone(ctx, t+.1, { f:440, dur:.18, gain:.12, type:'triangle' }); sTone(ctx, t+.22, { f:660, dur:.35, gain:.12, type:'triangle' }); break;
+    case 'stop': sTaiko(ctx, t, .8); sGong(ctx, t+.05, 110, .15); break;
     case 'alert': sTone(ctx, t, { f:988, dur:.12, gain:.2, type:'triangle' }); sTone(ctx, t+.14, { f:1319, dur:.18, gain:.2, type:'triangle' }); break;
     case 'oops': sTone(ctx, t, { f:330, dur:.4, gain:.06, type:'sawtooth', slide:.5 }); sTone(ctx, t, { f:165, dur:.45, gain:.2, type:'triangle', slide:.6 }); break;
-    case 'reveal': for (let i=0;i<3;i++){ sBurst(ctx, t+i*.13, { dur:.05, freq:3000, q:.7, gain:.7 }); sBurst(ctx, t+i*.13+.01, { dur:.08, freq:1000, q:.8, gain:.4 }); } sTone(ctx, t+.4, { f:523, dur:.4, gain:.08, type:'triangle' }); break;
-    case 'meld': [0,.06,.12].forEach(d=>sClack(ctx, t+d, { pitch:.92, gain:.6, thump:.15 })); sTone(ctx, t+.18, { f:784, dur:.35, gain:.07, type:'triangle' }); break;
+    case 'reveal': sTaiko(ctx, t, .5); sMarimba(ctx, t+.05, [523,659,784,1047], .07, .09); break;
+    case 'meld': sMarimba(ctx, t, [523,659,784], .15, .07); break;
   }
 }
 // which sound goes with a table announcement
@@ -61,7 +65,7 @@ function flashSfx(s){
   switch (s.game){
     case 'mahjong': return { pung:'pung', kong:'kong', chow:'chow', riichi:'riichi', mahjong:'mjwin', 'self-drawn':'mjwin', ron:'mjwin', 'animal bite':'bite', draw:'oops' }[f] || 'call';
     case 'big2': return f==='last card' ? 'alert' : f==='out' ? null : 'slam';
-    case 'gostop': return / go$/.test(f) ? 'go' : f==='stop' ? 'slam' : f==='ppuk' ? 'oops' : /points/.test(f) ? 'chip' : 'call';
+    case 'gostop': return / go$/.test(f) ? 'go' : f==='stop' ? 'stop' : f==='ppuk' ? 'oops' : /points/.test(f) ? 'chip' : 'call';
     case 'rummy': return f==='first meld' ? 'meld' : f==='one tile left' ? 'alert' : null;
     case 'cpoker': return f==='showdown' ? 'reveal' : null;
   }
@@ -80,12 +84,14 @@ function fxState(s){
       const r = s.result || {}; const won = me>=0 && r.winner===me && (!r.gain || r.gain[me] > 0) && !r.draw;
       const fx = flashSfx(s);
       if (fx) sfx(fx); else sfx(play);
+      if (fx && fx!=='oops') sayCall(s.flash);
       sfx(won ? 'win' : 'chip', fx==='mjwin' ? 1.1 : fx ? .5 : .25);
     } else {
       const fx = flashSfx(s);
       const call = s.game==='mahjong' && /^(pung|kong|chow|mjwin)$/.test(fx||'');
       if (!call){ sfx(play); if (s.game==='gostop') sfx('hwatu', .22); }
       if (fx) sfx(fx, call ? 0 : .15);
+      if (fx && fx!=='chip' && fx!=='oops') sayCall(s.flash);
     }
   }
   if (mine && !fxPrev.mine && s.seq !== fxPrev.seq && fxPrev.rid !== null) sfx('turn', .35);
