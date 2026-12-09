@@ -1,0 +1,223 @@
+// ===== Extras: sound effects, room chat, turn timer, friends =====
+
+// ----- sound -----
+const SND = { on: ls('hp-sound') !== '0', ctx: null };
+function actx(){
+  if (!SND.ctx){ const C = window.AudioContext || window.webkitAudioContext; if (!C) return null; try { SND.ctx = new C(); } catch(e){ return null; } }
+  if (SND.ctx.state === 'suspended') SND.ctx.resume().catch(()=>{});
+  return SND.ctx;
+}
+document.addEventListener('pointerdown', ()=>{ if (SND.on) actx(); }, { passive: true });
+function sNoise(ctx, dur){ const b = ctx.createBuffer(1, Math.max(1, Math.ceil(ctx.sampleRate*dur)), ctx.sampleRate); const d = b.getChannelData(0); for (let i=0;i<d.length;i++) d[i] = (Math.random()*2-1) * Math.pow(1 - i/d.length, 3); const s = ctx.createBufferSource(); s.buffer = b; return s; }
+function sBurst(ctx, t, { dur=.06, freq=2500, q=1, type='bandpass', gain=.5 } = {}){ const s = sNoise(ctx, dur), f = ctx.createBiquadFilter(), g = ctx.createGain(); f.type = type; f.frequency.value = freq; f.Q.value = q; g.gain.value = gain; s.connect(f); f.connect(g); g.connect(ctx.destination); s.start(t); }
+function sTone(ctx, t, { f=880, dur=.2, gain=.15, type='sine', attack=.005, slide=0 } = {}){ const o = ctx.createOscillator(), g = ctx.createGain(); o.type = type; o.frequency.setValueAtTime(f, t); if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(20, f*slide), t+dur); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(gain, t+attack); g.gain.exponentialRampToValueAtTime(0.0001, t+dur); o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t+dur+.05); }
+function sfx(k, delay=0){
+  if (!SND.on) return; const ctx = actx(); if (!ctx || ctx.state !== 'running') return;
+  const t = ctx.currentTime + .01 + delay;
+  switch (k){
+    case 'card': sBurst(ctx, t, { dur:.045, freq:3200, q:.7, gain:.8 }); sBurst(ctx, t+.01, { dur:.08, freq:1100, q:.8, gain:.45 }); break;
+    case 'hwatu': // thick hwatu cards slapped onto the mat
+      sBurst(ctx, t, { dur:.05, freq:2000, q:.6, gain:1 }); sTone(ctx, t, { f:150, dur:.09, gain:.35, slide:.5, attack:.001 }); sBurst(ctx, t+.006, { dur:.1, freq:700, q:.7, gain:.5 }); break;
+    case 'tile': sTone(ctx, t, { f:2350, dur:.07, gain:.22, type:'triangle', attack:.001 }); sTone(ctx, t, { f:3650, dur:.045, gain:.1, type:'triangle', attack:.001 }); sBurst(ctx, t, { dur:.025, freq:4200, q:2, gain:.55 }); break;
+    case 'shuffle': for (let i=0;i<16;i++) sBurst(ctx, t + i*.032 + Math.random()*.012, { dur:.035, freq:2200+Math.random()*1800, q:.6, gain:.32 }); break;
+    case 'tileshuffle': for (let i=0;i<22;i++){ const d = Math.random()*.75; sTone(ctx, t+d, { f:1900+Math.random()*1300, dur:.05, gain:.06+Math.random()*.06, type:'triangle', attack:.001 }); sBurst(ctx, t+d, { dur:.02, freq:3800, q:2, gain:.25 }); } break;
+    case 'chip': [0,.07,.15].forEach((d,i)=>{ sTone(ctx, t+d, { f:3100+i*280, dur:.16, gain:.08, attack:.001 }); sTone(ctx, t+d, { f:5200+i*190, dur:.09, gain:.04, attack:.001 }); }); break;
+    case 'win': [523,659,784,1047].forEach((f,i)=>sTone(ctx, t+i*.1, { f, dur:.4, gain:.12, type:'triangle' })); sfx('chip', .45); break;
+    case 'turn': sTone(ctx, t, { f:880, dur:.25, gain:.07 }); sTone(ctx, t+.12, { f:1320, dur:.32, gain:.06 }); break;
+    case 'msg': sTone(ctx, t, { f:620, dur:.09, gain:.09 }); sTone(ctx, t+.07, { f:930, dur:.12, gain:.08 }); break;
+    case 'tick': sTone(ctx, t, { f:1750, dur:.035, gain:.05, type:'square', attack:.001 }); break;
+    case 'call': [110,165,220,330].forEach((f,i)=>sTone(ctx, t, { f, dur:1.1-i*.15, gain:.09-i*.015, type:i?'sine':'triangle', attack:.004 })); break;
+  }
+}
+let fxPrev = { seq:null, rid:null, phase:null, mine:false };
+function fxState(s){
+  if (!s){ fxPrev = { seq:null, rid:null, phase:null, mine:false }; return; }
+  const me = myIdx(); const tiles = s.game==='mahjong' || s.game==='rummy';
+  const play = s.game==='gostop' ? 'hwatu' : tiles ? 'tile' : 'card';
+  const mine = s.phase!=='over' && s.game!=='cpoker' && s.turn===me;
+  if (fxPrev.rid === null){ /* first look at this table: no sound */ }
+  else if (s.rid !== fxPrev.rid) sfx(tiles ? 'tileshuffle' : 'shuffle');
+  else if (s.seq !== fxPrev.seq){
+    if (s.phase==='over' && fxPrev.phase!=='over'){
+      const r = s.result || {}; const won = me>=0 && r.winner===me && (!r.gain || r.gain[me] > 0) && !r.draw;
+      sfx(play); sfx(won ? 'win' : 'chip', .25);
+    } else {
+      sfx(play); if (s.game==='gostop') sfx('hwatu', .22);
+      if (s.flash) sfx('call', .15);
+    }
+  }
+  if (mine && !fxPrev.mine && s.seq !== fxPrev.seq && fxPrev.rid !== null) sfx('turn', .35);
+  fxPrev = { seq:s.seq, rid:s.rid, phase:s.phase, mine };
+}
+
+// ----- dock: sound switch + chat -----
+const QUICK = ['Nice one! 👏', 'Hurry up 😄', 'Good game 🤝', 'Haha 😂', 'Oops 😅', 'One more round?'];
+st.chat = { msgs:[], open:false, unread:0, unsub:null, code:null, first:true };
+function dockInit(){
+  if ($('#dock')) return;
+  const d = document.createElement('div'); d.id = 'dock';
+  d.innerHTML = `<div id="tbar" hidden><div class="tfill"></div><span class="tlab"></span></div>
+   <div id="chathold" hidden><section id="chatbox" aria-label="Group chat">
+     <div class="chhead"><b>💬 Group chat</b><span class="small muted" id="chnote"></span></div>
+     <ol id="chlist" aria-live="polite"></ol>
+     <div class="chquick">${QUICK.map(q=>`<button class="btn small" data-quick="${esc(q)}">${esc(q)}</button>`).join('')}</div>
+     <form id="chform" class="row"><input id="chin" maxlength="200" placeholder="Say something…" autocomplete="off" enterkeyhint="send"><button class="btn pri" type="submit">Send</button></form>
+   </section></div>
+   <div id="toasts" aria-live="polite"></div>
+   <div class="dockbtns">
+     <button class="btn dockb" id="chatbtn" hidden aria-label="Room chat">💬<span class="badge" hidden></span></button>
+     <button class="btn dockb" id="guidebtn" aria-label="How to play" title="How to play">📖</button>
+     <button class="btn dockb" id="sndbtn" aria-label="Sound"></button>
+   </div>`;
+  document.body.appendChild(d);
+  $('#sndbtn').addEventListener('click', ()=>{ SND.on = !SND.on; ls('hp-sound', SND.on?'1':'0'); if (SND.on){ actx(); sfx('chip'); } dockUpdate(); });
+  $('#chatbtn').addEventListener('click', ()=>{ const b = $('#chatbox'); if (b && b.isConnected && !$('#chathold').contains(b)){ b.scrollIntoView({ behavior:'smooth', block:'center' }); setTimeout(()=>$('#chin')?.focus({ preventScroll:true }), 400); } st.chat.unread = 0; dockUpdate(); });
+  $('#guidebtn').addEventListener('click', ()=>guideOpen(guideGame()));
+  $('#chform').addEventListener('submit', e=>{ e.preventDefault(); const i = $('#chin'); const v = i.value.trim(); if (v){ chatSend(v); i.value=''; } });
+  d.querySelectorAll('[data-quick]').forEach(b=>b.addEventListener('click', ()=>chatSend(b.dataset.quick)));
+}
+function dockUpdate(){
+  dockInit();
+  const sb = $('#sndbtn'); sb.textContent = SND.on ? '🔊' : '🔇'; sb.setAttribute('aria-label', SND.on ? 'Sound on. Tap to mute' : 'Sound off. Tap to turn on'); sb.title = SND.on ? 'Sound on' : 'Sound off';
+  const placed = chatShown();
+  $('#chatbtn').hidden = !placed;
+  const bd = $('#chatbtn .badge'); bd.hidden = !st.chat.unread; bd.textContent = st.chat.unread > 9 ? '9+' : st.chat.unread;
+  $('#chnote').textContent = st.online ? '' : 'practice: only the computer hears you';
+  const l = $('#chlist'); const sig = st.chat.msgs.length + ':' + (st.chat.msgs.at(-1)?.id || '');
+  if (l.dataset.sig !== sig){
+    l.dataset.sig = sig;
+    l.innerHTML = st.chat.msgs.length ? st.chat.msgs.map(m=>`<li class="${m.pid===st.me.id?'mine':''}"><b>${esc(m.n)}</b> ${esc(m.m)}</li>`).join('') : '<li class="muted small">No messages yet. Say hi!</li>';
+  }
+  l.scrollTop = l.scrollHeight;
+}
+// the chat box lives outside the re-rendered page and is moved into the page after each render,
+// so typing is never interrupted by game updates
+const chatShown = () => { const b = $('#chatbox'); return !!(b && !$('#chathold').contains(b)); };
+let chatFocus = null;
+function chatPark(){
+  const b = $('#chatbox'); if (!b) return;
+  const i = $('#chin'); chatFocus = document.activeElement === i ? { s:i.selectionStart, e:i.selectionEnd } : null;
+  const l = $('#chlist'); st.chat.scroll = l ? l.scrollTop : 0;
+  $('#chathold').appendChild(b);
+}
+function chatPlace(){
+  dockInit();
+  const active = st.view==='game' || st.view==='wait';
+  if (!active) return;
+  if (!$('#chatslot')){
+    const lg = $('#log'); if (!lg) return;
+    const anchor = lg.closest('details') || lg;
+    anchor.insertAdjacentHTML('afterend', '<div id="chatslot"></div>');
+  }
+  $('#chatslot').appendChild($('#chatbox'));
+  if (chatFocus){ const i = $('#chin'); i.focus({ preventScroll:true }); try { i.setSelectionRange(chatFocus.s, chatFocus.e); } catch(e){} }
+}
+function chatVisible(){ const b = $('#chatbox'); if (!chatShown()) return false; const r = b.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; }
+function chatStop(){ if (st.chat.unsub) st.chat.unsub(); st.chat = { msgs:[], open:false, unread:0, unsub:null, code:null, first:true }; const l = $('#chlist'); if (l) l.dataset.sig = ''; }
+function chatWatch(){
+  if (!st.online || !st.db || !st.code){ if (st.chat.code) chatStop(); return; }
+  if (st.chat.code === st.code) return;
+  chatStop(); st.chat.code = st.code;
+  st.chat.unsub = st.db.collection('rooms/'+st.code+'/chat').onSnapshot(q=>{
+    const ms = q.docs.map(d=>d.data()).filter(m=>m && typeof m.m==='string' && typeof m.id==='string').sort((a,b)=>(a.t||0)-(b.t||0)).slice(-60);
+    const seen = new Set(st.chat.msgs.map(m=>m.id)); const fresh = ms.filter(m=>!seen.has(m.id) && m.pid!==st.me.id);
+    st.chat.msgs = ms;
+    if (!st.chat.first && fresh.length){
+      sfx('msg');
+      if (!chatVisible()){ st.chat.unread += fresh.length; fresh.slice(-2).forEach(m=>toast(`${m.n}: ${m.m}`)); }
+    }
+    st.chat.first = false; dockUpdate();
+  }, ()=>{});
+}
+const BOTSAY = ['Haha 😂', 'Nice one! 👏', 'Hmm… 🤔', 'Lucky! 🍀', 'Not bad 😎', 'Watch this 😏', 'Good game 🤝'];
+async function chatSend(text){
+  const m = { id: Date.now().toString(36) + rid(4), pid: st.me.id, uid: st.uid || null, n: (st.me.name||'Player').slice(0,16), m: String(text).slice(0,200), t: Date.now() };
+  if (!st.online){
+    st.chat.msgs = [...st.chat.msgs, m].slice(-60); dockUpdate();
+    const s = gs(); const bots = s ? s.players.filter(p=>p.bot) : [];
+    if (bots.length && Math.random() < .7) setTimeout(()=>{ const b = bots[Math.floor(Math.random()*bots.length)]; st.chat.msgs = [...st.chat.msgs, { id: rid(8), pid: b.id, n: b.name, m: BOTSAY[Math.floor(Math.random()*BOTSAY.length)], t: Date.now() }].slice(-60); sfx('msg'); dockUpdate(); }, 1200 + Math.random()*1500);
+    return;
+  }
+  if (!st.db || !st.code) return;
+  st.chat.msgs = [...st.chat.msgs, m]; dockUpdate();
+  try { await st.db.doc('rooms/'+st.code+'/chat/'+m.id).set(m); }
+  catch(e){ st.chat.msgs = st.chat.msgs.filter(x=>x.id!==m.id); toast('Message not sent. Check your connection.'); dockUpdate(); }
+}
+function toast(t){ dockInit(); const box = $('#toasts'); const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; box.appendChild(d); setTimeout(()=>d.remove(), 3500); while (box.children.length > 3) box.firstChild.remove(); }
+
+// ----- turn timer -----
+const TIMERS = [0, 10, 15, 30];
+st.tseen = { key:null, at:0, fired:false, ticked:-1 };
+function deciders(s){
+  if (!s || s.phase==='over') return [];
+  if (s.game==='cpoker') return s.phase==='arrange' ? s.players.map((p,i)=>i).filter(i=>!s.sets[i] && !s.players[i].bot) : [];
+  const p = s.players[s.turn]; return p && !p.bot ? [s.turn] : [];
+}
+const timerSecs = s => !s || !s.timer ? 0 : s.game==='cpoker' ? s.timer*4 : s.timer;
+const timerKey = s => s.game==='cpoker' ? s.rid : s.rid + ':' + s.seq;
+function timerTick(){
+  const bar = $('#tbar'); if (!bar) return;
+  const s = st.view==='game' ? gs() : null; const T = timerSecs(s); const ds = deciders(s);
+  if (!s || !T || !ds.length){ bar.hidden = true; return; }
+  const k = timerKey(s); if (st.tseen.key !== k) st.tseen = { key:k, at:Date.now(), fired:false, ticked:-1 };
+  const left = T - (Date.now() - st.tseen.at)/1000; const me = myIdx(); const mine = ds.includes(me);
+  bar.hidden = false; bar.classList.toggle('low', left <= 5); bar.classList.toggle('mine', mine);
+  bar.querySelector('.tfill').style.width = Math.max(0, Math.min(100, left/T*100)) + '%';
+  const who = mine ? (s.game==='cpoker' ? 'Time to set your hands' : 'Your turn') : ds.map(i=>s.players[i].name).join(', ');
+  bar.querySelector('.tlab').textContent = `${who} · ${Math.max(0, Math.ceil(left))}s`;
+  if (mine && left <= 5 && left > 0 && Math.ceil(left) !== st.tseen.ticked){ st.tseen.ticked = Math.ceil(left); sfx('tick'); }
+  if (left <= -1 && !st.tseen.fired && isHost()){ st.tseen.fired = true; timeoutAct(s, ds); }
+}
+setInterval(timerTick, 250);
+async function timeoutAct(s0, ds){
+  const cur = gs(); if (!cur || timerKey(cur) !== timerKey(s0)) return;
+  const E = ENG[cur.game]; let s = cur; const names = [];
+  try {
+    if (cur.game==='cpoker'){
+      for (const i of ds){
+        if (s.sets[i]) continue; const sub = (st.cpSubs||{})[s.players[i].id];
+        if (sub && sub.rid===s.rid) continue;
+        s = CP.apply(s, i, CP.bot(s, i)); names.push(s.players[i].name);
+      }
+      if (!names.length) return;
+      s.log.push(names.join(', ') + ' ran out of time, so the computer arranged their hands.');
+    } else {
+      const i = cur.turn; let how = 'the computer played for them';
+      if ((cur.game==='big2' && cur.cur) || (cur.game==='mahjong' && cur.phase==='claim')){
+        try { s = E.apply(cur, i, { t:'pass' }); how = 'they passed'; } catch(e){ s = null; }
+      } else s = null;
+      if (!s) s = E.apply(cur, i, E.bot(cur, i));
+      s.log.push(cur.players[i].name + ' ran out of time, so ' + how + '.');
+    }
+  } catch(e){ console.warn('timeout', e); return; }
+  await commit(s);
+}
+function timerPicker(){
+  const r = st.room || {}; const host = r.host === st.me.id; const t = r.timer || 0;
+  const note = r.game==='cpoker' && t ? ` (Chinese Poker gets ${t*4}s to arrange)` : '';
+  if (!host) return `<p class="small muted" style="margin:10px 0 0">Turn timer: ${t ? t+' seconds'+note : 'off'}</p>`;
+  return `<div class="row" style="margin-top:12px;align-items:center"><span class="small muted">Turn timer</span>${TIMERS.map(n=>`<button class="btn small" data-timer="${n}" aria-pressed="${t===n}">${n?n+'s':'Off'}</button>`).join('')}</div>
+   <p class="small muted" style="margin:6px 0 0">${t ? `If time runs out, ${r.game==='big2'?'the player passes (or the computer leads for them)':r.game==='mahjong'?'the player passes on claims, or the computer discards for them':'the computer plays that move for them'}.${note}` : 'No time limit on turns.'}</p>`;
+}
+
+// ----- friends -----
+st.lb.scope = ls('hp-lbscope') || 'all';
+if (!Array.isArray(st.profile.fr)) st.profile.fr = [];
+const isFriend = uid => st.profile.fr.includes(uid);
+function toggleFriend(uid){
+  if (!uid || uid === st.uid) return;
+  st.profile.fr = isFriend(uid) ? st.profile.fr.filter(x=>x!==uid) : [...st.profile.fr, uid].slice(-80);
+  saveProfile(); render();
+}
+const friendBtn = uid => !uid || !st.uid || uid===st.uid ? '' : `<button class="btn small frb" data-fr="${esc(uid)}" aria-pressed="${isFriend(uid)}">${isFriend(uid)?'✓ Friend':'+ Friend'}</button>`;
+
+function extrasRender(){
+  chatPlace(); chatWatch(); dockUpdate();
+  if (st.view !== 'game' && st.view !== 'wait') { fxPrev = { seq:null, rid:null, phase:null, mine:false }; }
+}
+function extrasBind(on){
+  on('#guidelobby','click',()=>{ saveName(); guideOpen(st.game); });
+  on('[data-timer]','click',e=>{ hostSet({ timer: +e.currentTarget.dataset.timer }); });
+  on('[data-fr]','click',e=>{ e.stopPropagation(); toggleFriend(e.currentTarget.dataset.fr); });
+  on('[data-lbs]','click',e=>{ st.lb.scope = e.currentTarget.dataset.lbs; ls('hp-lbscope', st.lb.scope); saveName(); render(); });
+}
