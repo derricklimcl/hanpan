@@ -2436,38 +2436,47 @@ async function gsAnimAfter(a){
     if (now[id]) return now[id];
     const hole = document.querySelector('.felt .slotcard'); return hole ? rectOf(hole) : null;
   };
+  const ghostOf = {};
+  gained.filter(id => prev.table.includes(id) && old[id]).forEach((id, k) => { ghostOf[id] = ghosts[k]; });
+  const done = new Set();
+  // slide a set of captured cards from where they sit now to the player's score pile
+  const sweep = async ids => {
+    ids = ids.filter(id => !done.has(id)); if (!ids.length) return;
+    await wait(ANIM.hold); if (tok !== animToken) return;
+    const flights = ids.map(id => {
+      done.add(id);
+      const st0 = stolen.find(x => x.id === id);
+      const src = st0 ? old[id] : (at[id] ? at[id].r : old[id]);
+      const gh = ghostOf[id]; if (gh){ gh.remove(); delete ghostOf[id]; }
+      return flyCard(id, src, now[id], ANIM.fly + 80, false).then(g => { g && g.remove(); animShow([id]); });
+    });
+    sfx('card'); await Promise.all(flights);
+  };
   try {
     if (h != null){
       const from = old[h] || (a.seat && { x: a.seat.x + a.seat.w/2 - 30, y: a.seat.y, w: (now[h]||old[prev.table[0]]||{w:60}).w, h: (now[h]||old[prev.table[0]]||{h:96}).h });
       const to = landing(h); sfx('hwatu');
       const g = await flyCard(h, from, to, ANIM.fly, false); if (tok !== animToken){ g && g.remove(); return; }
-      if (g){ ghosts.push(g); at[h] = { id: h, r: to }; }
-      if (s.table.includes(h)){ g && g.remove(); ghosts.pop(); animShow([h]); }
+      if (g){ ghostOf[h] = g; at[h] = { id: h, r: to }; }
+      if (s.table.includes(h)){ g && g.remove(); delete ghostOf[h]; animShow([h]); }
+      // the played pair goes to the score pile before the pile card is turned over,
+      // unless the turned card is the same month (ppuk / four of a kind settle after the flip)
+      if (gained.includes(h) && !flipped.some(f => month(f) === month(h)))
+        await sweep(gained.filter(id => id === h || (prev.table.includes(id) && month(id) === month(h))));
     }
     for (const f of flipped){
       await wait(ANIM.gap); if (tok !== animToken) break;
       const from = a.stock || now[f]; const sz = now[f] || (h!=null && at[h] && at[h].r) || from;
       const to = landing(f); sfx('hwatu');
       const g = await flyCard(f, from && sz ? { x: from.x, y: from.y, w: sz.w, h: sz.h } : from, to, ANIM.fly, true);
-      if (g){ ghosts.push(g); at[f] = { id: f, r: to }; }
-      if (s.table.includes(f)){ g && g.remove(); ghosts.splice(ghosts.indexOf(g), 1); animShow([f]); }
+      if (g){ ghostOf[f] = g; at[f] = { id: f, r: to }; }
+      if (s.table.includes(f)){ g && g.remove(); delete ghostOf[f]; animShow([f]); }
     }
     if (tok !== animToken) return;
-    await wait(gained.length ? ANIM.hold : 0);
-    // everything captured slides to the player's score pile together
-    const flights = [];
-    for (const id of gained){
-      const ghost = ghosts.find(g => g._id === id);
-      const from = at[id] ? at[id].r : old[id];
-      const st0 = stolen.find(x => x.id === id);
-      const src = st0 ? old[id] : from;
-      flights.push(flyCard(id, src, now[id], ANIM.fly + 80, false).then(g => g && g.remove()));
-    }
-    ghosts.forEach(g => g.remove());
-    if (flights.length) sfx('card');
-    await Promise.all(flights);
+    // whatever else was captured (flipped pairs, stolen junk) slides over together
+    await sweep(gained);
   } finally {
-    ghosts.forEach(g => g.remove());
+    ghosts.forEach(g => g.remove()); Object.values(ghostOf).forEach(g => g && g.remove());
     if (tok === animToken){ const all = [...st.animHide]; animShow(all); }
   }
 }
