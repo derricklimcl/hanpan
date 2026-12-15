@@ -6,5 +6,7 @@ Live site: https://derricklimcl.github.io/hanpan/
 
 - `index.html`, `fb.js`, `config.js`: the site served by GitHub Pages.
 - `src/`: game engines and views. `index.html` is built from `src/ui.html` by filling its `/*...*/` placeholders with the matching source files.
+- `python3 src/build_site.py [beta|.]` rebuilds `index.html` (default into `beta/`), and copies `src/sw.js` and `src/manifest.json`.
+- `src/pwa.js`: phone-app bits: install button, service worker for offline play vs the computer, turn / join / friend-request alerts.
 - `src/adapter.js`: connects the app to Firebase (anonymous sign-in + Firestore), bundled into `fb.js` with esbuild.
 - `src/firestore.rules`: security rules to publish in the Firebase console.
