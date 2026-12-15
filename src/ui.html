@@ -257,6 +257,27 @@ body:has(#tbar:not([hidden])) .wrap{padding-top:34px}
 @media(max-width:600px){.ptable{padding:10px 10px 12px;border-radius:18px;box-shadow:inset 0 0 0 7px var(--rim1),inset 0 0 0 8px var(--rim2),inset 0 10px 20px rgba(0,0,0,.35),0 12px 28px rgba(0,0,0,.45)}
  .ptable .opps{padding:4px 2px 0}.ptable .felt{min-height:130px;margin:8px 2px 0}.ptable .rktable{margin:8px 2px 0}.backs .card.pc{--cw:14px;margin-right:-9px}
  .hand{padding:12px 10px 14px}.status{border-radius:14px}}
+/* lobby: three clear steps, game picker shows each game's pieces, the fan rests on a felt table */
+.lstep{margin-top:18px;padding:14px 16px 16px;border-radius:16px;background:rgba(0,0,0,.18);border:1px solid var(--line)}
+.lsh{display:flex;align-items:center;gap:10px;font-size:19px;margin:0 0 12px}
+.lsh i{font-style:normal;display:inline-grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--gold);color:#2a1d05;font:800 15px "Nunito Sans",sans-serif}
+.lstep .acct{margin-bottom:12px}.lstep .games{margin-top:0;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}.lstep .vrow{margin-top:12px!important}
+.game{display:flex;align-items:center;gap:12px;padding:10px 12px;min-height:72px;border-radius:14px;background:rgba(255,255,255,.04);transition:border-color .15s,background .15s,transform .15s}
+.game:hover:not(:disabled){background:rgba(255,255,255,.08);transform:translateY(-1px)}
+.game .gtxt{display:flex;flex-direction:column;line-height:1.3}.game b{font-size:17px}
+.gart{flex:none;width:64px;height:52px;border-radius:10px;display:flex;align-items:center;justify-content:center;background:var(--grain),radial-gradient(ellipse at 50% 40%,var(--tf1),var(--tf2) 90%);box-shadow:inset 0 0 0 3px var(--rim1)}
+.gart .card{--cw:24px;margin:0 -4px;transform:rotate(-6deg)}.gart .card+.card{transform:rotate(8deg)}
+.gart .tile{--tw:20px;margin:0 1px}.gart .rk{--rw:20px;margin:0 1px}
+.game[aria-pressed=true]{border-color:var(--gold);background:rgba(226,176,74,.14);box-shadow:0 0 0 3px rgba(226,176,74,.18)}
+.lobbyacts #create{min-height:52px;padding:0 26px;font-size:18px;box-shadow:0 4px 0 #6d1218}
+.lobbyacts #create:active{transform:translateY(2px);box-shadow:0 2px 0 #6d1218}
+.hero>.fan{align-self:start;position:sticky;top:24px;height:420px;border-radius:50%;aspect-ratio:1;max-width:440px;width:100%;justify-self:center;
+ background:var(--grain),radial-gradient(ellipse at 50% 40%,var(--tf1),var(--tf2) 78%);box-shadow:inset 0 0 0 12px var(--rim1),inset 0 0 0 15px var(--rim2),inset 0 18px 30px rgba(0,0,0,.35),0 24px 50px rgba(0,0,0,.45)}
+.hero>.fan .card{bottom:120px}.hero>.fan .card.pc{bottom:130px}.hero>.fan .tile.fant{bottom:170px}.hero>.fan .fanrack{bottom:160px}
+@media(max-width:800px){.hero>.fan{position:relative;top:0;height:auto;max-width:300px;order:-1}.hero>.fan .card{bottom:70px}.hero>.fan .card.pc{bottom:80px}.hero>.fan .tile.fant{bottom:110px}.hero>.fan .fanrack{bottom:110px}}
+@media(max-width:600px){.hero>.fan{max-width:210px;box-shadow:inset 0 0 0 8px var(--rim1),inset 0 0 0 10px var(--rim2),0 14px 30px rgba(0,0,0,.45)}.hero>.fan .card{--cw:58px;bottom:58px}.hero>.fan .card.pc{bottom:62px}.hero>.fan .tile.fant{--tw:34px;bottom:84px}.hero>.fan .fanrack{bottom:74px;padding:10px 8px 8px}.hero>.fan .fanrack .rk{--rw:28px}.hero h1{font-size:30px}
+ .lstep{padding:12px}.lstep .games{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.game{flex-direction:column;align-items:flex-start;gap:8px}.game .small{font-size:12px}}
+.modal .panel{border-top:4px solid var(--gold);background:linear-gradient(#22324d,#18243a)}
 </style>
 </head>
 <body>
@@ -403,14 +424,19 @@ function lobbyView(){
     <div>
       <h1>Hanpan: card night with friends</h1>
       <p class="muted" style="max-width:52ch">Go-Stop, Big Two, Mahjong, Tile Rummy and Chinese Poker. Open a room, send the code and play live, or practise against the computer.</p>
+      <section class="lstep" aria-labelledby="ls1"><h3 class="lsh" id="ls1"><i>1</i>Take a seat</h3>
       ${acctHTML()}
       ${profileCard()}
       ${handleHTML()}
+      </section>
+      <section class="lstep" aria-labelledby="ls2"><h3 class="lsh" id="ls2"><i>2</i>Pick a game</h3>
       <div class="games" role="group" aria-label="Game">
-        ${GAMES.map(g=>`<button class="game" data-game="${g.id}" aria-pressed="${st.game===g.id}" ${g.ready?'':'disabled'}><b>${g.name}</b><span class="small muted">${g.sub}</span><br><span class="tag">${g.ready?'Ready':'Coming next'}</span></button>`).join('')}
+        ${GAMES.map(g=>`<button class="game" data-game="${g.id}" aria-pressed="${st.game===g.id}" ${g.ready?'':'disabled'}><span class="gart" aria-hidden="true">${gameArt(g.id)}</span><span class="gtxt"><b>${g.name}</b><span class="small muted">${g.sub}</span></span></button>`).join('')}
       </div>
       ${st.game==='mahjong'?`<div class="row vrow" style="margin-top:14px"><span class="small muted">Style</span>${Object.entries(MJ.VARIANTS).map(([k,v])=>`<button class="btn" data-mjv="${k}" aria-pressed="${st.mjv===k}">${v.name}</button>`).join('')}</div>`:''}
-      <div class="row lobbyacts" style="margin-top:16px">
+      </section>
+      <section class="lstep" aria-labelledby="ls3"><h3 class="lsh" id="ls3"><i>3</i>Play</h3>
+      <div class="row lobbyacts">
         <button class="btn pri" id="create">Create a room</button>
         <span class="small muted">or</span>
         <input id="code" maxlength="4" value="${esc(code)}" placeholder="Room code" style="max-width:150px;text-transform:uppercase" autocomplete="off" aria-label="Room code">
@@ -420,6 +446,7 @@ function lobbyView(){
       <p class="small muted" style="margin:8px 0 0">Playing alone? Create a room and add computer players.</p>
       <p class="err" role="alert">${esc(st.err)}</p>
       ${st.db?'':'<p class="small muted">Online rooms switch on once you are signed in to this page. Until then, Create a room starts a game against the computer.</p>'}
+      </section>
     </div>
     <div class="fan" aria-hidden="true">${fan}</div>
   </div>
@@ -429,6 +456,14 @@ function lobbyView(){
   </div>`;
 }
 
+// small picture of each game for the lobby picker
+function gameArt(g){
+  if (g==='big2') return `<span class="card pc">${pcardSVG(51)}</span>`;
+  if (g==='cpoker') return `<span class="card pc">${pcardSVG(47)}</span><span class="card pc">${pcardSVG(43)}</span>`;
+  if (g==='mahjong') return `<span class="tile">${tileSVG(132)}</span><span class="tile">${tileSVG(128)}</span>`;
+  if (g==='rummy') return rkTile(9)+rkTile(10);
+  return `<span class="card">${cardSVG(0)}</span><span class="card">${cardSVG(8)}</span>`;
+}
 function rulesHTML(g){
   if (g==='rummy') return rkRules();
   if (g==='cpoker') return cpRules();
