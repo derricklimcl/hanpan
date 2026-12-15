@@ -11,3 +11,4 @@ Live site: https://derricklimcl.github.io/hanpan/
 - `src/adapter.js`: connects the app to Firebase (anonymous sign-in + Firestore), bundled into `fb.js` with esbuild.
 - `src/firestore.rules`: security rules to publish in the Firebase console.
 - `admin/`: admin dashboard (sign-ups, active players, season points) at https://derricklimcl.github.io/hanpan/admin/. Only the account id named in `isAdmin()` in the rules can read player records; the page fills in your id and shows the rules to publish the first time you sign in.
+- `auth/lezeki/` + `worker/`: Sign in with Lezeki. The page is the one return address registered with Lezeki; `worker/lezeki.js` is the Cloudflare Worker that turns a Lezeki sign-in into a Firebase sign-in (setup steps in `worker/README.md`). The button shows on pages whose `config.js` has `HP_LEZEKI.clientId` and `.worker`.

@@ -121,7 +121,7 @@ async function setup(info) {
 function build(mdocs, pdocs, sdocs) {
   const by = {};
   const get = id => by[id] = by[id] || { id };
-  mdocs.forEach(d => { const x = d.data() || {}; Object.assign(get(d.id), { m: true, google: !!x.g, email: x.e || '', gname: x.n || '', joined: +x.c || 0, seen: +x.s || 0, days: Array.isArray(x.d) ? x.d : [] }); });
+  mdocs.forEach(d => { const x = d.data() || {}; Object.assign(get(d.id), { m: true, google: !!x.g, lezeki: !!x.l, email: x.e || '', gname: x.n || '', joined: +x.c || 0, seen: +x.s || 0, days: Array.isArray(x.d) ? x.d : [] }); });
   pdocs.forEach(d => { const x = d.data() || {}; Object.assign(get(d.id), { name: String(x.name || '').slice(0, 30), handle: x.h || '', pAt: +x.at || 0 }); });
   const sid = seasonId(), wid = weekId();
   sdocs.forEach(d => { const x = d.data() || {}; const r = get(d.id);
@@ -134,19 +134,19 @@ function build(mdocs, pdocs, sdocs) {
       wp: x.wp && x.wp.id === wid ? sum(x.wp.g) : 0, rating: best ? best.v : null, ratingGame: best ? best.k : '', sAt: +x.at || 0 });
   });
   rows = Object.values(by).map(r => ({ ...r, last: Math.max(r.seen || 0, r.pAt || 0, r.sAt || 0), rounds: r.rounds || 0, wins: r.wins || 0, chips: r.chips || 0, sp: r.sp || 0, wp: r.wp || 0,
-    display: r.name || r.gname || 'Player', type: r.google ? 'google' : 'guest' }));
+    display: r.name || r.gname || 'Player', type: r.lezeki ? 'lezeki' : r.google ? 'google' : 'guest' }));
 }
 
 function kpis() {
   const now = Date.now(), t0 = ymd(now);
   const within = n => rows.filter(r => r.last && now - r.last < n * DAY).length;
-  const google = rows.filter(r => r.google).length;
+  const google = rows.filter(r => r.google).length, lezeki = rows.filter(r => r.lezeki).length, guests = rows.filter(r => !r.google && !r.lezeki).length;
   const newWeek = rows.filter(r => r.joined && now - r.joined < 7 * DAY).length;
   const seasonPts = rows.reduce((a, r) => a + r.sp, 0), rounds = rows.reduce((a, r) => a + r.rounds, 0);
   const tile = (k, v, s) => `<div class="tile"><div class="k">${k}</div><div class="v">${v.toLocaleString()}</div>${s ? `<div class="s">${s}</div>` : ''}</div>`;
   return `<div class="tiles">
     ${tile('Players', rows.length, `${newWeek} joined in the last 7 days`)}
-    ${tile('Google accounts', google, `${rows.length - google} guests`)}
+    ${tile('Signed-in accounts', rows.length - guests, `${lezeki} Lezeki · ${google} Google · ${guests} guests`)}
     ${tile('Active today', rows.filter(r => r.days && r.days.includes(t0) || (r.last && ymd(r.last) === t0)).length)}
     ${tile('Active 7 days', within(7))}
     ${tile('Active 30 days', within(30))}
@@ -196,16 +196,16 @@ function playersTable() {
   const now = Date.now();
   return `<div class="card"><h2>Players (${list.length})</h2>
   <div class="row"><input type="search" id="q" placeholder="Search name, @username or email" value="${esc(filter)}" aria-label="Search players">
-  <select id="type" aria-label="Account type"><option value="all">All accounts</option><option value="google"${typeFilter === 'google' ? ' selected' : ''}>Google</option><option value="guest"${typeFilter === 'guest' ? ' selected' : ''}>Guests</option></select>
+  <select id="type" aria-label="Account type"><option value="all">All accounts</option><option value="lezeki"${typeFilter === 'lezeki' ? ' selected' : ''}>Lezeki</option><option value="google"${typeFilter === 'google' ? ' selected' : ''}>Google</option><option value="guest"${typeFilter === 'guest' ? ' selected' : ''}>Guests</option></select>
   <button id="csv">Download CSV</button></div>
   <div class="tablewrap"><table><thead><tr>${COLS.map(th).join('')}</tr></thead><tbody>
   ${list.map(r => `<tr><td>${r.last && now - r.last < 7 * DAY ? '<span class="dot" title="Active in the last 7 days"></span>' : ''}${esc(r.display)}${r.handle ? ` <span class="muted">@${esc(r.handle)}</span>` : ''}</td>
-    <td>${r.google ? '<span class="badge g">Google</span>' : '<span class="badge">Guest</span>'}</td><td>${esc(r.email)}</td>
+    <td>${r.lezeki ? '<span class="badge g">Lezeki</span>' : r.google ? '<span class="badge g">Google</span>' : '<span class="badge">Guest</span>'}</td><td>${esc(r.email)}</td>
     <td>${r.joined ? fmtDate(r.joined) : '<span class="muted">before tracking</span>'}</td><td>${esc(ago(r.last))}</td>
     <td class="n">${r.rounds}</td><td class="n">${r.wins}</td><td class="n">${r.chips}</td><td class="n">${r.sp}</td><td class="n">${r.wp}</td>
     <td class="n">${r.rating ? `${r.rating} <span class="muted">${esc(GAMES[r.ratingGame] || '')}</span>` : ''}</td></tr>`).join('') || `<tr><td colspan="${COLS.length}" class="muted">No players match.</td></tr>`}
   </tbody></table></div>
-  <p class="small muted">Phone numbers aren’t collected: players sign in with Google or play as guests. Ratings show after 10 rated rounds in a game.</p></div>`;
+  <p class="small muted">Phone numbers aren’t collected: players sign in with Lezeki or Google, or play as guests. Ratings show after 10 rated rounds in a game.</p></div>`;
 }
 function csv() {
   const head = ['id', 'name', 'username', 'account', 'email', 'google_name', 'joined', 'last_active', 'active_days_90', 'rounds', 'wins', 'chips', 'season_points', 'week_points', 'best_rating', 'best_rating_game'];

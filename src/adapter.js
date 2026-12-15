@@ -1,6 +1,6 @@
 // Hanpan standalone: provides window.claude.use('db' | 'user' | 'assets') on top of Firebase
 import { initializeApp } from 'firebase/app';
-import { getAuth, signInAnonymously, connectAuthEmulator, GoogleAuthProvider, linkWithPopup, signInWithPopup, signInWithCredential, signOut, linkWithCredential } from 'firebase/auth';
+import { getAuth, signInAnonymously, connectAuthEmulator, GoogleAuthProvider, linkWithPopup, signInWithPopup, signInWithCredential, signOut, linkWithCredential, signInWithCustomToken, updateProfile } from 'firebase/auth';
 import { initializeFirestore, doc, getDoc, setDoc, deleteDoc, onSnapshot, collection, getDocs, runTransaction, connectFirestoreEmulator, query, where } from 'firebase/firestore';
 
 let ready = null;
@@ -14,6 +14,7 @@ function start() {
     const fs = initializeFirestore(app, { ignoreUndefinedProperties: true });
     if (window.HP_EMU) { connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true }); connectFirestoreEmulator(fs, '127.0.0.1', 8080); }
     await auth.authStateReady();
+    await lezekiFinish(auth);
     if (!auth.currentUser) await signInAnonymously(auth);
     seen({ auth, fs });
     return { auth, fs };
@@ -100,16 +101,60 @@ async function seen({ auth, fs }, force) {
     try { const s = await getDoc(ref); const x = s.exists() ? s.data().d : null; if (Array.isArray(x)) d = x.filter(v => typeof v === 'string'); } catch (e) {}
     if (!d.includes(day)) d = [...d, day].slice(-90);
     const g = u.providerData.find(p => p.providerId === 'google.com');
-    await setDoc(ref, { g: !!g, e: g && u.email ? u.email : '', n: g ? String(g.displayName || '').slice(0, 80) : '',
+    const lz = await lezekiId(u);
+    await setDoc(ref, { g: !!g, l: !!lz, e: g && u.email ? u.email : '', n: String((g ? g.displayName : lz ? u.displayName : '') || '').slice(0, 80),
       c: Date.parse(u.metadata.creationTime) || Date.now(), s: Date.now(), d, t: Date.now() });
     localStorage.setItem(key, day);
   } catch (e) { /* rules not published yet, or offline: skip quietly */ }
 }
 
+// ----- Sign in with Lezeki (OpenID Connect, authorization code + PKCE, no secret in the page) -----
+// 1. HP_AUTH.lezeki() keeps a PKCE verifier + nonce in localStorage and goes to Lezeki.
+// 2. Lezeki returns to auth/lezeki/ (one registered return address for every Hanpan page), which saves the
+//    code and comes back to the page the player started on.
+// 3. On start-up this page sends the code to the sign-in worker (worker/lezeki.js), which checks it with Lezeki
+//    and answers with a Firebase custom token carrying the Lezeki customer id as the claim lz.
+const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+let lzResult = null;
+async function lezekiId(u) { try { return u && !u.isAnonymous ? ((await u.getIdTokenResult()).claims.lz || '') : ''; } catch (e) { return ''; } }
+async function lezekiFinish(auth) {
+  let p = null;
+  try { p = JSON.parse(localStorage.getItem('hp-lz-done') || 'null'); localStorage.removeItem('hp-lz-done'); } catch (e) {}
+  if (!p) return;
+  if (p.error || !p.code) { lzResult = { error: p.error === 'access_denied' ? 'cancelled' : (p.error || 'failed') }; return; }
+  if (Date.now() - (p.at || 0) > 10 * 60e3) { lzResult = { error: 'expired' }; return; }
+  const L = window.HP_LEZEKI || {};
+  try {
+    const link = auth.currentUser ? await auth.currentUser.getIdToken() : null;
+    const r = await fetch(L.worker.replace(/\/$/, '') + '/exchange', { method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ code: p.code, verifier: p.verifier, nonce: p.nonce, link }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.token) throw new Error(j.error || 'failed');
+    const cred = await signInWithCustomToken(auth, j.token);
+    if (j.name && !cred.user.displayName) await updateProfile(cred.user, { displayName: j.name }).catch(() => {});
+    lzResult = { ok: true, switched: !!j.switched };
+  } catch (e) { lzResult = { error: String(e && e.message || 'failed') }; }
+}
+
 // sign-in: everyone starts as a guest; Google sign-in keeps the guest's stats by linking the account
 window.HP_AUTH = {
   info: async () => { const { auth } = await start(); const u = auth.currentUser; const g = u && u.providerData.find(p => p.providerId === 'google.com');
-    return { guest: !g, name: g ? (g.displayName || '') : '', email: g ? (g.email || '') : '', photo: g ? (g.photoURL || '') : '' }; },
+    const lz = await lezekiId(u);
+    return { guest: !g && !lz, lezeki: !!lz, name: (g ? g.displayName : lz ? u.displayName : '') || '', email: g ? (g.email || '') : '', photo: g ? (g.photoURL || '') : '' }; },
+  lezekiReady: () => { const L = window.HP_LEZEKI; return !!(L && L.clientId && L.authorize && L.redirect && L.worker); },
+  lezekiResult: async () => { await start(); const r = lzResult; lzResult = null; if (r && r.ok) await seen(await start(), true); return r; },
+  lezeki: async () => {
+    const L = window.HP_LEZEKI || {};
+    if (!window.HP_AUTH.lezekiReady()) throw Object.assign(new Error('Lezeki sign-in is not set up'), { code: 'lezeki/not-configured' });
+    const rnd = n => b64u(crypto.getRandomValues(new Uint8Array(n)));
+    const verifier = rnd(48), state = rnd(18), nonce = rnd(18);
+    const challenge = b64u(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
+    for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i); if (k && k.startsWith('hp-lz-s-')) localStorage.removeItem(k); }
+    localStorage.setItem('hp-lz-s-' + state, JSON.stringify({ verifier, nonce, back: location.href.split('#')[0], at: Date.now() }));
+    const q = new URLSearchParams({ response_type: 'code', client_id: L.clientId, redirect_uri: L.redirect, scope: 'openid profile phone',
+      state, nonce, code_challenge: challenge, code_challenge_method: 'S256' });
+    location.assign(L.authorize + '?' + q);
+  },
   google: async () => {
     const { auth } = await start(); const prov = new GoogleAuthProvider(); prov.setCustomParameters({ prompt: 'select_account' });
     const u = auth.currentUser;

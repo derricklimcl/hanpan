@@ -5,7 +5,19 @@ st.acct = { guest: true, name: '', email: '', busy: false, msg: '' };
 async function acctLoad(){
   if (!window.HP_AUTH) return;
   try { const i = await window.HP_AUTH.info(); Object.assign(st.acct, i); } catch(e){}
+  try {
+    const r = window.HP_AUTH.lezekiResult ? await window.HP_AUTH.lezekiResult() : null;
+    if (r && r.ok && r.switched) { ls('hp-profile', ''); location.reload(); return; } // this Lezeki member already had another account
+    if (r && r.error) st.acct.msg = LZERR[r.error] || 'Could not sign in with Lezeki. Try again.';
+  } catch(e){}
   if (st.view === 'lobby') render();
+}
+const LZERR = { cancelled: 'Lezeki sign-in was cancelled.', expired: 'Lezeki sign-in took too long. Try again.', code_expired: 'Lezeki sign-in took too long. Try again.',
+  'Failed to fetch': 'Could not reach the sign-in service. Check your connection and try again.', worker_not_configured: 'Lezeki sign-in is not switched on yet.' };
+async function acctLezeki(){
+  st.acct.busy = true; st.acct.msg = ''; render();
+  try { await window.HP_AUTH.lezeki(); }
+  catch(e){ st.acct.busy = false; st.acct.msg = e && e.code === 'lezeki/not-configured' ? 'Lezeki sign-in is not switched on yet.' : 'Could not start Lezeki sign-in. Try again.'; render(); }
 }
 async function acctGoogle(){
   st.acct.busy = true; st.acct.msg = ''; render();
@@ -28,11 +40,14 @@ async function acctSignOut(){
 function acctHTML(){
   if (!window.HP_AUTH) return '';
   const a = st.acct;
+  const lzOn = window.HP_AUTH.lezekiReady && window.HP_AUTH.lezekiReady();
+  const lzBtn = lzOn && !a.lezeki ? `<button class="btn small lzbtn" id="lzsign" ${a.busy?'disabled':''}>${LZICON} ${a.guest ? 'Sign in with Lezeki' : 'Connect Lezeki'}</button>` : '';
   return `<div class="acct row">${a.guest
-    ? `<span class="small muted">Playing as a guest. Sign in to keep your friends and stats on every device.</span><button class="btn small" id="gsign" ${a.busy?'disabled':''}>${GICON} Sign in with Google</button>`
-    : `<span class="small muted">Signed in as <b>${esc(a.name || a.email)}</b></span><button class="btn small" id="gout">Sign out</button>`}
+    ? `<span class="small muted">Playing as a guest. Sign in to keep your friends and stats on every device.</span>${lzBtn}<button class="btn small" id="gsign" ${a.busy?'disabled':''}>${GICON} Sign in with Google</button>`
+    : `<span class="small muted">Signed in as <b>${esc(a.name || a.email || 'Lezeki member')}</b>${a.lezeki ? ' <span class="lztag">Lezeki</span>' : ''}</span>${lzBtn}<button class="btn small" id="gout">Sign out</button>`}
     ${a.msg?`<span class="small err">${esc(a.msg)}</span>`:''}</div>`;
 }
+const LZICON = '<svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style="vertical-align:-2px;margin-right:4px"><circle cx="12" cy="12" r="11" fill="#f2c14e"/><path d="M8.5 6.5v11h7" fill="none" stroke="#1d2f4a" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const GICON = '<svg width="14" height="14" viewBox="0 0 48 48" aria-hidden="true" style="vertical-align:-2px;margin-right:4px"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34.1 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34.1 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>';
 
 // when this device switches to another account, take that account's profile from the server
@@ -193,7 +208,7 @@ function socialWaitNote(){
 // ----- hooks -----
 function socialRender(){ frWatch(); clearTimeout(openTimer); openTick(); openTimer = setTimeout(()=>{ openTick(); }, 15500); }
 function socialBind(on){
-  on('#gsign','click',acctGoogle); on('#gout','click',acctSignOut);
+  on('#gsign','click',acctGoogle); on('#lzsign','click',acctLezeki); on('#gout','click',acctSignOut);
   on('#hsave','click',claimHandle); on('#hin','keydown',e=>{ if (e.key==='Enter') claimHandle(); });
   on('#fadd','click',findFriend); on('#fsearch','keydown',e=>{ if (e.key==='Enter') findFriend(); });
   on('[data-facc]','click',e=>acceptReq(e.currentTarget.dataset.facc));
