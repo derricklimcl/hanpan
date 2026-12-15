@@ -8,7 +8,7 @@ SRC = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(SRC)
 out = os.path.join(ROOT, sys.argv[1] if len(sys.argv) > 1 else 'beta')
 s = open(os.path.join(SRC, 'ui.html')).read()
 PH = [('ENGINE','engine'),('BIG2','big2'),('MJ','mahjong'),('MJVIEW','mjview'),('RK','rummy'),('RKVIEW','rkview'),('PROFILE','profile'),
-      ('CP','cpoker'),('CPVIEW','cpview'),('EXTRAS','extras'),('GUIDE','guide'),('SOCIAL','social'),('ANIM','anim'),('JOKERS','jokers'),('PWA','pwa')]
+      ('CP','cpoker'),('CPVIEW','cpview'),('EXTRAS','extras'),('GUIDE','guide'),('SOCIAL','social'),('ANIM','anim'),('JOKERS','jokers'),('PWA','pwa'),('QR','qrcode'),('LEAGUE','league')]
 for ph, f in PH:
     tag = '/*'+ph+'*/'
     if tag not in s: continue

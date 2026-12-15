@@ -144,6 +144,7 @@ function addPts(d, game, pts){
 }
 async function recordStats(s){
   const me = myIdx(); if (me < 0 || !st.db || !st.uid || !s.rid) return;
+  if (typeof leagueRound === 'function') leagueRound(s); // café rounds played (activity, not results)
   const o = roundOutcome(s, me); const draw = !!(s.result && s.result.draw);
   if (!o && !draw) return;
   const ranked = humansIn(s).length >= 2;
@@ -164,6 +165,7 @@ async function recordStats(s){
       const nr = rateRound(s, me, places);
       if (nr){ d.r = d.r || {}; d.r[s.game] = { v: nr.v, n: nr.n }; st.lastRate = { rid: s.rid, d: nr.d, v: nr.v, game: s.game }; }
       const pts = seasonPts(s, me, g, places); addPts(d, s.game, pts); st.lastPts = { rid: s.rid, pts };
+      const mid = monthId(); if (!d.mo || d.mo.id !== mid) d.mo = { id: mid, n: 0 }; d.mo.n++; // ranked rounds this month (café rankings)
       if (st.view === 'game') render();
     }
     d.lk = s.rid; d.at = Date.now();

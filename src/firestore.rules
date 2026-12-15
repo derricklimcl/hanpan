@@ -3,7 +3,8 @@ service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
     // the admin page (/admin/) is limited to these accounts; the admin page fills in your account id
-    function isAdmin() { return signedIn() && request.auth.uid in ['ADMIN_UID']; }
+    // admins: listed here, or (café league) a document admins/<uid> added by hand in the Firebase console
+    function isAdmin() { return signedIn() && (request.auth.uid in ['ADMIN_UID'] || exists(/databases/$(database)/documents/admins/$(request.auth.uid))); }
     function ok(max) {
       return request.resource.data.keys().hasOnly(['j', 't'])
         && request.resource.data.j is string
@@ -48,6 +49,90 @@ service cloud.firestore {
         && request.resource.data.from == resource.data.from && request.resource.data.to == resource.data.to
         && request.resource.data.st == 'ok';
       allow delete: if signedIn() && (resource.data.to == request.auth.uid || resource.data.from == request.auth.uid);
+    }
+    // ===== café league (beta) =====
+    // Club Points are a score from check-ins only; Hanpan stores no balance or currency (Lezeki rules)
+    function now() { return request.time.toMillis(); }
+    function fresh(t) { return t is int && t > now() - 300000 && t < now() + 300000; }
+    function google() { return signedIn() && request.auth.token.get('email', '') != ''; }
+    function cafe(id) { return get(/databases/$(database)/documents/cafes/$(id)).data; }
+    function cafeExists(id) { return id is string && exists(/databases/$(database)/documents/cafes/$(id)); }
+    function isStaff(id) { return signedIn() && cafeExists(id) && request.auth.uid in cafe(id).staff; }
+
+    // admins are added by hand in the Firebase console; you may only check yourself
+    match /admins/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+    }
+    // partner cafés: only admins add or change them
+    match /cafes/{id} {
+      allow read: if signedIn();
+      allow create, update: if isAdmin() && id.matches('^[a-z0-9-]{3,24}$')
+        && request.resource.data.keys().hasOnly(['name', 'area', 'staff', 'qd', 'qf', 'qt', 't'])
+        && request.resource.data.name is string && request.resource.data.name.size() <= 40
+        && request.resource.data.staff is list && request.resource.data.staff.size() <= 20
+        && request.resource.data.qd is list && request.resource.data.qf is int && request.resource.data.qt is int;
+      allow delete: if isAdmin();
+    }
+    // the check-in code on the café counter; only that café's staff can see or change it
+    match /cafecodes/{id} {
+      allow read: if isStaff(id) || isAdmin();
+      allow write: if isStaff(id) && request.resource.data.keys().hasOnly(['code', 'prev', 't'])
+        && request.resource.data.code.matches('^[A-Z0-9]{6}$') && request.resource.data.prev.matches('^[A-Z0-9]{6}$')
+        && fresh(request.resource.data.t);
+    }
+    // your café: Google-signed-in players only; change it at most once every 30 days
+    // ext (the Lezeki account id, for later) can't be changed from the game
+    match /regulars/{uid} {
+      allow read: if signedIn();
+      allow create: if google() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['home', 'since', 'ext', 'ref', 't'])
+        && cafeExists(request.resource.data.home) && fresh(request.resource.data.since) && request.resource.data.ext == null
+        && (request.resource.data.get('ref', null) == null || (request.resource.data.ref is string && request.resource.data.ref != uid));
+      allow update: if google() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['home', 'since', 'ext', 'ref', 't'])
+        && cafeExists(request.resource.data.home) && request.resource.data.ext == resource.data.ext
+        && request.resource.data.get('ref', null) == resource.data.get('ref', null)
+        && (request.resource.data.home == resource.data.home
+            ? request.resource.data.since == resource.data.since
+            : (fresh(request.resource.data.since) && now() > resource.data.since + 30 * 86400000));
+    }
+    // check-ins: one a day (id = uid__day, day in Malaysia time), only with the code showing at the counter now
+    match /visits/{id} {
+      allow read: if signedIn();
+      allow create: if google()
+        && request.resource.data.keys().hasOnly(['uid', 'cafe', 'day', 'code', 'at', 't'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.day == math.floor((now() + 28800000) / 86400000)
+        && id == request.auth.uid + '__' + string(request.resource.data.day)
+        && fresh(request.resource.data.at) && cafeExists(request.resource.data.cafe)
+        && get(/databases/$(database)/documents/cafecodes/$(request.resource.data.cafe)).data.t > now() - 600000
+        && (request.resource.data.code == get(/databases/$(database)/documents/cafecodes/$(request.resource.data.cafe)).data.code
+            || request.resource.data.code == get(/databases/$(database)/documents/cafecodes/$(request.resource.data.cafe)).data.prev);
+    }
+    // rounds played today at the café you checked in to (activity, capped at 10 a day; results never count)
+    match /plays/{id} {
+      allow read: if signedIn();
+      allow create, update: if google()
+        && request.resource.data.keys().hasOnly(['uid', 'cafe', 'day', 'n', 'g', 'mate', 'at', 't'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.day == math.floor((now() + 28800000) / 86400000)
+        && id == request.auth.uid + '__' + string(request.resource.data.day)
+        && exists(/databases/$(database)/documents/visits/$(id))
+        && request.resource.data.cafe == get(/databases/$(database)/documents/visits/$(id)).data.cafe
+        && request.resource.data.n is int && request.resource.data.n <= 10
+        && request.resource.data.n == (resource == null ? 1 : resource.data.n + 1)
+        && request.resource.data.g is list && request.resource.data.g.size() <= 6
+        && request.resource.data.mate is bool && fresh(request.resource.data.at);
+    }
+    // "player reached level N at café Y": written once by the player, read by Lezeki's backend to issue the café's reward
+    match /levelups/{id} {
+      allow read: if signedIn() && resource.data.uid == request.auth.uid;
+      allow create: if google()
+        && request.resource.data.keys().hasOnly(['uid', 'cafe', 'level', 'pts', 'ext', 'at', 't'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.level is int && request.resource.data.level >= 2 && request.resource.data.level <= 50
+        && id == request.auth.uid + '__' + request.resource.data.cafe + '__' + string(request.resource.data.level)
+        && cafeExists(request.resource.data.cafe) && request.resource.data.pts is int && fresh(request.resource.data.at);
     }
     // short locks used when joining a room
     match /leases/{id} {

@@ -25,8 +25,8 @@ function start() {
 // Firestore cannot hold arrays inside arrays, so each document is stored as JSON text.
 const enc = d => ({ j: JSON.stringify(d), t: Date.now() });
 const dec = s => { if (!s.exists()) return undefined; const v = s.data(); if (v.j === undefined) { const { t, ...rest } = v; return rest; } try { return JSON.parse(v.j); } catch (e) { return undefined; } };
-// usernames and friend requests keep plain fields so the security rules can check who wrote them
-const PLAIN = /^(handles|freq)\//;
+// usernames, friend requests and café league records keep plain fields so the security rules can check who wrote them
+const PLAIN = /^(handles|freq|cafes|cafecodes|regulars|visits|plays|levelups)\//;
 const encFor = (path, d) => PLAIN.test(path) ? { ...JSON.parse(JSON.stringify(d)), t: Date.now() } : enc(d);
 const wrap = s => { const d = dec(s); return { id: s.id, exists: d !== undefined, data: () => d, metadata: { fromCache: s.metadata.fromCache, hasPendingWrites: s.metadata.hasPendingWrites } }; };
 const qwrap = q => { const docs = q.docs.map(wrap).filter(d => d.exists); return { docs, size: docs.length, empty: !docs.length, metadata: { fromCache: q.metadata.fromCache } }; };
