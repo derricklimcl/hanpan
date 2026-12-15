@@ -29,6 +29,9 @@ input{min-height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--l
 .wrap{max-width:1240px;margin:0 auto;padding:clamp(16px,3vw,32px) max(4vw,14px)}
 .muted{color:var(--mute)}.small{font-size:13px}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+/* installed app: no pull-to-refresh bounce, no double-tap zoom, no grey tap flash */
+html{-webkit-tap-highlight-color:transparent}button,.card,.tile{touch-action:manipulation}
+@media (display-mode: standalone){html,body{overscroll-behavior-y:none}body{padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}}
 .panel{background:rgba(0,0,0,.22);border:1px solid var(--line);border-radius:16px;padding:18px}
 /* lobby */
 .hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px;align-items:center}
@@ -218,7 +221,7 @@ body:has(#tbar:not([hidden])) .wrap{padding-top:34px}
 .flycard{box-shadow:0 8px 24px rgba(0,0,0,.45)}
 .card .art.jk{background:none}.card .art.jk svg{display:block;width:100%;height:100%}
 </style>
-<link rel="manifest" href="manifest.json"><link rel="icon" href="icon.svg"><meta name="theme-color" content="#1d2f4a"><meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.json"><link rel="icon" href="icon.svg"><link rel="apple-touch-icon" href="apple-touch-icon.png"><meta name="theme-color" content="#1d2f4a"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Hanpan"><meta name="apple-mobile-web-app-status-bar-style" content="black">
 </head>
 <body>
 <div id="app"><div class="wrap"><h1>Hanpan</h1><p class="muted">Setting up the table…</p></div></div>
@@ -2601,18 +2604,107 @@ function guideRender(){
 function guideKey(e){ if (!st.guide) return; if (e.key==='Escape'){ st.guide=null; guideRender(); } else if (e.key==='ArrowRight'){ st.guide.i++; guideRender(); } else if (e.key==='ArrowLeft'){ st.guide.i--; guideRender(); } }
 const guideGame = () => st.view==='game' ? (gs()?.game || st.game) : st.view==='wait' ? (st.room?.game || st.game) : st.game;
 
+// ----- phone app feel: install to home screen, offline play, turn / friend alerts -----
+// Runs inside the app script (uses st, gs, myIdx, deciders, GAMES, toast, render, ls, $, esc).
+const PWA = {
+  sw: null, prompt: null, online: navigator.onLine !== false,
+  standalone: matchMedia('(display-mode: standalone)').matches || navigator.standalone === true,
+  ios: /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1),
+  alerts: ls('hp-alerts') === '1', seenTurn: '', seenFr: new Set(), seenJoin: '', hidden: false,
+};
+if ('serviceWorker' in navigator && window.HP_STANDALONE && (location.protocol === 'https:' || location.hostname === 'localhost')){
+  navigator.serviceWorker.register('sw.js').then(r => { PWA.sw = r; }).catch(e => console.warn('service worker', e));
+}
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); PWA.prompt = e; pwaRender(); });
+window.addEventListener('appinstalled', () => { PWA.prompt = null; PWA.standalone = true; toast('Hanpan is on your home screen 🎉'); pwaRender(); });
+function pwaNet(on){
+  if (PWA.online === on) return; PWA.online = on;
+  toast(on ? 'Back online' : 'You are offline. Create a room to play the computer.');
+  if (st.view === 'lobby') render(); else pwaRender();
+}
+window.addEventListener('online', () => pwaNet(true));
+window.addEventListener('offline', () => pwaNet(false));
+
+const pwaCanNotify = () => 'Notification' in window;
+async function pwaAlertsToggle(){
+  if (PWA.alerts){ PWA.alerts = false; ls('hp-alerts', '0'); return pwaRender(); }
+  if (!pwaCanNotify()){ toast(PWA.ios && !PWA.standalone ? 'On iPhone, add Hanpan to your home screen first, then turn on alerts.' : 'This browser cannot show alerts.'); return; }
+  let p = Notification.permission;
+  if (p === 'default'){ try { p = await Notification.requestPermission(); } catch(e){} }
+  if (p !== 'granted'){ toast('Alerts are blocked. Allow notifications for this site in your browser settings.'); return pwaRender(); }
+  PWA.alerts = true; ls('hp-alerts', '1'); pwaNotify('Alerts are on', 'We will tell you when it is your turn or a friend wants to play.', 'hp-test', true); pwaRender();
+}
+async function pwaNotify(title, body, tag, force){
+  if (!force && (!PWA.alerts || !document.hidden)) return;
+  try { navigator.setAppBadge && navigator.setAppBadge(1); } catch(e){}
+  if (!pwaCanNotify() || Notification.permission !== 'granted') return;
+  const opt = { body, tag, renotify: true, icon: 'icon-192.png', badge: 'icon-192.png', vibrate: [120, 60, 120], data: { url: location.href } };
+  try { const r = PWA.sw || await navigator.serviceWorker?.getRegistration(); if (r){ await r.showNotification(title, opt); return; } } catch(e){}
+  try { new Notification(title, opt); } catch(e){}
+}
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden){ try { navigator.clearAppBadge && navigator.clearAppBadge(); } catch(e){}
+    PWA.sw?.getNotifications?.().then(ns => ns.forEach(n => n.close())).catch(()=>{}); }
+});
+const pwaGameName = g => (GAMES.find(x => x.id === g) || {}).name || 'Hanpan';
+// watch for: my turn, incoming friend requests, players joining my room
+function pwaWatch(){
+  const s = st.view === 'game' ? gs() : null;
+  if (s && st.online){
+    const me = myIdx(); const mine = me >= 0 && deciders(s).includes(me);
+    const key = mine ? (st.code + ':' + (s.rid || '') + ':' + (s.seq ?? '') + ':' + s.turn + ':' + s.phase) : '';
+    if (mine && key !== PWA.seenTurn){
+      PWA.seenTurn = key;
+      if (document.hidden) pwaNotify(s.game === 'cpoker' ? 'Set your hands' : 'Your turn', pwaGameName(s.game) + ' · room ' + st.code, 'hp-turn');
+      else if (s.players.filter(p => !p.bot).length > 1) try { navigator.vibrate && navigator.vibrate(60); } catch(e){}
+    }
+    if (!mine) PWA.seenTurn = '';
+  }
+  if (st.view === 'wait' && st.room && st.room.host === st.me.id){
+    const humans = st.room.players.filter(p => !p.bot && p.id !== st.me.id);
+    const k = st.code + ':' + humans.length;
+    if (PWA.seenJoin.startsWith(st.code + ':') && humans.length > +PWA.seenJoin.split(':')[1])
+      pwaNotify(humans.at(-1).name + ' joined your room', pwaGameName(st.room.game) + ' · room ' + st.code + '. Tap to start.', 'hp-join');
+    PWA.seenJoin = k;
+  } else PWA.seenJoin = '';
+  const inc = (st.fq && st.fq.inc) || [];
+  inc.forEach(r => { if (!PWA.seenFr.has(r.id)){ PWA.seenFr.add(r.id); if (PWA.frReady) pwaNotify('Friend request', (r.fn || 'Someone') + ' wants to be friends on Hanpan.', 'hp-fr-' + r.id); } });
+  if (st.db && st.fqSub && !PWA.frReady) setTimeout(() => { PWA.frReady = true; }, 4000); // skip requests already waiting at start
+}
+setInterval(pwaWatch, 1000);
+
+// lobby card: install button + alerts switch + offline note
+function pwaHTML(){
+  const inst = PWA.standalone ? '' : PWA.prompt ? `<button class="btn gold" id="pwainst">📲 Install app</button>`
+    : PWA.ios ? `<span class="small muted">📲 To install: tap <b>Share</b> <span aria-hidden="true">⎋</span> then <b>Add to Home Screen</b>.</span>` : '';
+  const al = `<button class="btn" id="pwaalert" aria-pressed="${PWA.alerts}">${PWA.alerts ? '🔔 Alerts on' : '🔕 Turn alerts'}</button>`;
+  const off = PWA.online ? '' : `<p class="small" style="margin:6px 0 0;color:var(--gold)">You are offline. Create a room to play against the computer; online rooms come back when you reconnect.</p>`;
+  return `<div id="pwacard" class="row" style="margin-top:12px">${inst}${al}<span class="small muted" style="flex:1 1 180px">${PWA.alerts ? 'We alert you when it is your turn or a friend wants to play, while Hanpan is open or in the background.' : 'Get a buzz when it is your turn.'}</span></div>${off}`;
+}
+function pwaRender(){
+  const old = $('#pwacard'); if (old){ if (old.nextElementSibling?.dataset?.pwa) old.nextElementSibling.remove(); old.remove(); }
+  if (st.view !== 'lobby') return;
+  const at = document.querySelector('.lobbyacts'); if (!at) return;
+  const t = document.createElement('template'); t.innerHTML = pwaHTML();
+  const nodes = [...t.content.children]; nodes.slice(1).forEach(n => n.dataset.pwa = '1');
+  at.before(...nodes);
+  $('#pwainst')?.addEventListener('click', async () => { const p = PWA.prompt; if (!p) return; PWA.prompt = null; p.prompt(); try { await p.userChoice; } catch(e){} pwaRender(); });
+  $('#pwaalert')?.addEventListener('click', pwaAlertsToggle);
+}
+
 
 // current game state (online room or local practice)
 const gs = () => st.online ? st.room?.st : st.local;
 const myIdx = () => { const s = gs(); return s ? s.players.findIndex(p => p.id === st.me.id) : -1; };
 const assist = s => !s || s.level !== 'exp';
+const netOn = () => typeof PWA === 'undefined' || PWA.online; // offline: rooms off, Create a room plays the computer
 const isHost = () => !st.online || st.room?.host === st.me.id;
 
 function render(){
   const v = st.view;
   chatPark();
   $('#app').innerHTML = v === 'lobby' ? lobbyView() : v === 'wait' ? waitView() : tableView();
-  bind(); extrasRender(); socialRender(); animRehide();
+  bind(); extrasRender(); socialRender(); animRehide(); if (typeof pwaRender==='function') pwaRender();
 }
 
 function lobbyView(){
@@ -2639,9 +2731,9 @@ function lobbyView(){
         <button class="btn pri" id="create">Create a room</button>
         <span class="small muted">or</span>
         <input id="code" maxlength="4" value="${esc(code)}" placeholder="Room code" style="max-width:150px;text-transform:uppercase" autocomplete="off" aria-label="Room code">
-        <button class="btn" id="join" ${st.db?'':'disabled'}>Join room</button>
+        <button class="btn" id="join" ${st.db&&netOn()?'':'disabled'}>Join room</button>
       </div>
-      <div class="row lobbyacts" style="margin-top:10px"><button class="btn" id="quick" ${st.db&&!st.qm?'':'disabled'}>🌐 Find players online</button><span class="small muted">${esc(st.qm || 'Join a table with other players looking for a game.')}</span></div>
+      <div class="row lobbyacts" style="margin-top:10px"><button class="btn" id="quick" ${st.db&&!st.qm&&netOn()?'':'disabled'}>🌐 Find players online</button><span class="small muted">${esc(st.qm || 'Join a table with other players looking for a game.')}</span></div>
       <p class="small muted" style="margin:8px 0 0">Playing alone? Create a room and add computer players.</p>
       <p class="err" role="alert">${esc(st.err)}</p>
       ${st.db?'':'<p class="small muted">Online rooms switch on once you are signed in to this page. Until then, Create a room starts a game against the computer.</p>'}
@@ -3219,7 +3311,7 @@ function saveName(){ const v = ($('#nm')?.value||'').trim().slice(0,16); if (v){
 const CODECH = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 async function createRoom(opts){ opts = opts && opts.pub ? opts : {};
   saveName(); if (!st.me.name){ st.err='Type your name first.'; return render(); }
-  if (!st.db){ st.seats = SEATS[st.game] ? Math.max(...SEATS[st.game]) : 4; return startPractice(); }
+  if (!st.db || !netOn()){ st.seats = SEATS[st.game] ? Math.max(...SEATS[st.game]) : 4; return startPractice(); }
   st.seats = SEATS[st.game] ? Math.max(...SEATS[st.game]) : 4;
   let code; for (let i=0;i<6;i++){ code = Array.from({length:4},()=>CODECH[Math.floor(Math.random()*CODECH.length)]).join(''); const s = await st.db.doc('rooms/'+code).get(); if (!s.exists || Date.now()-(s.data().ts||0) > 864e5) break; }
   const room = { code, game:st.game, variant:st.mjv, level:opts.pub?'beg':st.level, host:st.me.id, seats:SEATS[st.game]?st.seats:4, players:[meP()], status:'wait', st:null, ts:Date.now() }; if (opts.pub){ room.pub = true; room.timer = 15; }
