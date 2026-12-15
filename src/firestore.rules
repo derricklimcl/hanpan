@@ -47,6 +47,73 @@ service cloud.firestore {
         && request.resource.data.st == 'ok';
       allow delete: if signedIn() && (resource.data.to == request.auth.uid || resource.data.from == request.auth.uid);
     }
+    // ===== café league (beta) =====
+    function now() { return request.time.toMillis(); }
+    function fresh(t) { return t is int && t > now() - 300000 && t < now() + 300000; }
+    function google() { return signedIn() && request.auth.token.get('email', '') != ''; }
+    function isAdmin() { return signedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)); }
+    function cafe(id) { return get(/databases/$(database)/documents/cafes/$(id)).data; }
+    function cafeExists(id) { return id is string && exists(/databases/$(database)/documents/cafes/$(id)); }
+    function isStaff(id) { return signedIn() && cafeExists(id) && request.auth.uid in cafe(id).staff; }
+
+    // admins are added by hand in the Firebase console; you may only check yourself
+    match /admins/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+    }
+    // partner cafés: only admins add or change them
+    match /cafes/{id} {
+      allow read: if signedIn();
+      allow create, update: if isAdmin() && id.matches('^[a-z0-9-]{3,24}$')
+        && request.resource.data.keys().hasOnly(['name', 'area', 'staff', 'qd', 'qf', 'qt', 't'])
+        && request.resource.data.name is string && request.resource.data.name.size() <= 40
+        && request.resource.data.staff is list && request.resource.data.staff.size() <= 20
+        && request.resource.data.qd is list && request.resource.data.qf is int && request.resource.data.qt is int;
+      allow delete: if isAdmin();
+    }
+    // the check-in code on the café counter; only that café's staff can see or change it
+    match /cafecodes/{id} {
+      allow read: if isStaff(id) || isAdmin();
+      allow write: if isStaff(id) && request.resource.data.keys().hasOnly(['code', 'prev', 't'])
+        && request.resource.data.code.matches('^[A-Z0-9]{6}$') && request.resource.data.prev.matches('^[A-Z0-9]{6}$')
+        && fresh(request.resource.data.t);
+    }
+    // your café: Google-signed-in players only; change it at most once every 30 days
+    // ext (the loyalty-app member id) can't be changed from the game
+    match /members/{uid} {
+      allow read: if signedIn();
+      allow create: if google() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['home', 'since', 'ext', 't'])
+        && cafeExists(request.resource.data.home) && fresh(request.resource.data.since) && request.resource.data.ext == null;
+      allow update: if google() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['home', 'since', 'ext', 't'])
+        && cafeExists(request.resource.data.home) && request.resource.data.ext == resource.data.ext
+        && (request.resource.data.home == resource.data.home
+            ? request.resource.data.since == resource.data.since
+            : (fresh(request.resource.data.since) && now() > resource.data.since + 30 * 86400000));
+    }
+    // check-ins: one a day (id = uid__day, day in Malaysia time), only with the code showing at the counter now
+    match /visits/{id} {
+      allow read: if signedIn();
+      allow create: if google()
+        && request.resource.data.keys().hasOnly(['uid', 'cafe', 'day', 'code', 'at', 't'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.day == math.floor((now() + 28800000) / 86400000)
+        && id == request.auth.uid + '__' + string(request.resource.data.day)
+        && fresh(request.resource.data.at) && cafeExists(request.resource.data.cafe)
+        && get(/databases/$(database)/documents/cafecodes/$(request.resource.data.cafe)).data.t > now() - 600000
+        && (request.resource.data.code == get(/databases/$(database)/documents/cafecodes/$(request.resource.data.cafe)).data.code
+            || request.resource.data.code == get(/databases/$(database)/documents/cafecodes/$(request.resource.data.cafe)).data.prev);
+    }
+    // bills recorded by café staff at the counter (never for themselves); staff can undo their own entry
+    match /spends/{id} {
+      allow read: if signedIn();
+      allow create: if isStaff(request.resource.data.cafe)
+        && request.resource.data.keys().hasOnly(['uid', 'cafe', 'amt', 'by', 'at', 't'])
+        && request.resource.data.by == request.auth.uid && request.resource.data.uid != request.auth.uid
+        && request.resource.data.uid is string && request.resource.data.amt is number
+        && request.resource.data.amt > 0 && request.resource.data.amt < 100000 && fresh(request.resource.data.at);
+      allow delete: if signedIn() && resource.data.by == request.auth.uid;
+    }
     // short locks used when joining a room
     match /leases/{id} {
       allow read, write: if signedIn();

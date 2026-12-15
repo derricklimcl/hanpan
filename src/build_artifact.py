@@ -1,6 +1,6 @@
 import shutil
 W='/tmp/work/'; s=open(W+'ui.html').read()
-for ph,f in [('ENGINE','engine'),('BIG2','big2'),('MJ','mahjong'),('MJVIEW','mjview'),('RK','rummy'),('RKVIEW','rkview'),('PROFILE','profile'),('CP','cpoker'),('CPVIEW','cpview'),('EXTRAS','extras'),('GUIDE','guide'),('SOCIAL','social')]:
+for ph,f in [('ENGINE','engine'),('BIG2','big2'),('MJ','mahjong'),('MJVIEW','mjview'),('RK','rummy'),('RKVIEW','rkview'),('PROFILE','profile'),('CP','cpoker'),('CPVIEW','cpview'),('EXTRAS','extras'),('GUIDE','guide'),('SOCIAL','social'),('ANIM','anim'),('JOKERS','jokers'),('QR','qrcode'),('LEAGUE','league')]:
     tag='/*'+ph+'*/'; assert s.count(tag)==1, tag
     s=s.replace(tag, open(W+f+'.js').read().replace('if (typeof module !== \'undefined\') module.exports','if (false) module.exports'))
 open('/mnt/project-files/gostop-app/index.html','w').write(s)

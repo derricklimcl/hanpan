@@ -25,6 +25,10 @@ button,input,select{font:inherit;font-size:16px}
 .btn:hover{background:rgba(255,255,255,.15)}.btn:focus-visible,.card:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 .btn.pri{background:var(--red);border-color:#d8404a}.btn.pri:hover{background:#c8303a}.btn.gold{background:var(--gold);color:#2a1d05;border-color:#f0c868}
 .btn:disabled{opacity:.45;cursor:default}
+.lgintro{max-width:440px;margin:24px auto;text-align:center}.lgbig{font-size:64px;line-height:1.1}.lgcoins{font-size:15px;margin:12px 0 0}.lgcoins b{font-size:40px;color:var(--gold);margin-right:6px}.lgok{color:#8fe0b0}
+.lgcafes{display:grid;gap:8px;margin-top:8px}.lgcafe{text-align:left;height:auto;padding:10px 14px}.lgcafe b{display:block}.lgqr{border-radius:10px;max-width:100%;height:auto}
+.lghist,.lgcup{list-style:none;padding:0;margin:8px 0 0}.lghist li,.lgcup li{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}.lgcup li.me{background:rgba(226,176,74,.12);border-radius:8px;padding:8px}
+select{min-height:44px;padding:0 10px;border-radius:10px;border:1px solid var(--line);background:rgba(0,0,0,.25);color:var(--ink)}
 input{min-height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:rgba(0,0,0,.25);color:var(--ink);width:100%}
 .wrap{max-width:1240px;margin:0 auto;padding:clamp(16px,3vw,32px) max(4vw,14px)}
 .muted{color:var(--mute)}.small{font-size:13px}
@@ -307,6 +311,8 @@ const GAMES = [
 /*ANIM*/
 /*JOKERS*/
 /*GUIDE*/
+/*QR*/
+/*LEAGUE*/
 
 // current game state (online room or local practice)
 const gs = () => st.online ? st.room?.st : st.local;
@@ -317,7 +323,7 @@ const isHost = () => !st.online || st.room?.host === st.me.id;
 function render(){
   const v = st.view;
   chatPark();
-  $('#app').innerHTML = v === 'lobby' ? lobbyView() : v === 'wait' ? waitView() : tableView();
+  $('#app').innerHTML = v === 'lobby' ? lobbyView() : v === 'league' ? leagueView() : v === 'wait' ? waitView() : tableView();
   bind(); extrasRender(); socialRender(); animRehide();
 }
 
@@ -354,6 +360,7 @@ function lobbyView(){
     </div>
     <div class="fan" aria-hidden="true">${fan}</div>
   </div>
+  ${leagueEntry()}
   ${friendsHTML()}
   ${lbHTML()}
   ${rulesHTML(st.game)}
@@ -672,7 +679,7 @@ function bind(){
     else if (k==='kong' && d.tt!=null) act({t:'kong', tt:+d.tt});
     else if (k==='chow') act({t:'chow', st:+d.st});
     else act({t:k}); });
-  rkBind(on); profBind(on); extrasBind(on); socialBind(on); if (gs()?.game==='cpoker') cpBind(on);
+  rkBind(on); profBind(on); extrasBind(on); socialBind(on); leagueBind(on); if (gs()?.game==='cpoker') cpBind(on);
   on('#b2sort','click',()=>{ st.sortBy = st.sortBy==='rank'?'suit':'rank'; render(); });
 }
 
@@ -684,7 +691,7 @@ render();
     st.db = db || null; st.user = user || null;
     if (user){ const uid = await user.id(); if (uid && /^[A-Za-z0-9_.~:@+-]{1,180}$/.test(uid)) st.uid = uid; if (uid && !ss('hp-pid-u')){ st.me.id = uid + '-' + rid(4); ss('hp-pid', st.me.id); ss('hp-pid-u','1'); } }
     try { st.assets = await window.claude.use('assets'); } catch(e){ st.assets = null; }
-    if (st.db){ await socialInit(); lbSubscribe(); if (st.uid && st.me.name) saveProfile(); }
+    if (st.db){ await socialInit(); lbSubscribe(); leagueInit(); if (st.uid && st.me.name) saveProfile(); }
   } catch(e){ st.db = null; }
   if (st.view==='lobby') render();
 })();
