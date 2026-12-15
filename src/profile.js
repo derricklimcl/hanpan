@@ -144,6 +144,7 @@ function addPts(d, game, pts){
 }
 async function recordStats(s){
   const me = myIdx(); if (me < 0 || !st.db || !st.uid || !s.rid) return;
+  if (typeof leagueRound === 'function') leagueRound(s); // café rounds played (activity, not results)
   const o = roundOutcome(s, me); const draw = !!(s.result && s.result.draw);
   if (!o && !draw) return;
   const ranked = humansIn(s).length >= 2;
