@@ -8,3 +8,4 @@ Live site: https://derricklimcl.github.io/hanpan/
 - `src/`: game engines and views. `index.html` is built from `src/ui.html` by filling its `/*...*/` placeholders with the matching source files.
 - `src/adapter.js`: connects the app to Firebase (anonymous sign-in + Firestore), bundled into `fb.js` with esbuild.
 - `src/firestore.rules`: security rules to publish in the Firebase console.
+- `admin/`: admin dashboard (sign-ups, active players, season points) at https://derricklimcl.github.io/hanpan/admin/. Only the account id named in `isAdmin()` in the rules can read player records; the page fills in your id and shows the rules to publish the first time you sign in.
