@@ -83,11 +83,13 @@ service cloud.firestore {
     match /members/{uid} {
       allow read: if signedIn();
       allow create: if google() && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['home', 'since', 'ext', 't'])
-        && cafeExists(request.resource.data.home) && fresh(request.resource.data.since) && request.resource.data.ext == null;
+        && request.resource.data.keys().hasOnly(['home', 'since', 'ext', 'ref', 't'])
+        && cafeExists(request.resource.data.home) && fresh(request.resource.data.since) && request.resource.data.ext == null
+        && (request.resource.data.get('ref', null) == null || (request.resource.data.ref is string && request.resource.data.ref != uid));
       allow update: if google() && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['home', 'since', 'ext', 't'])
+        && request.resource.data.keys().hasOnly(['home', 'since', 'ext', 'ref', 't'])
         && cafeExists(request.resource.data.home) && request.resource.data.ext == resource.data.ext
+        && request.resource.data.get('ref', null) == resource.data.get('ref', null)
         && (request.resource.data.home == resource.data.home
             ? request.resource.data.since == resource.data.since
             : (fresh(request.resource.data.since) && now() > resource.data.since + 30 * 86400000));
@@ -104,6 +106,31 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/cafecodes/$(request.resource.data.cafe)).data.t > now() - 600000
         && (request.resource.data.code == get(/databases/$(database)/documents/cafecodes/$(request.resource.data.cafe)).data.code
             || request.resource.data.code == get(/databases/$(database)/documents/cafecodes/$(request.resource.data.cafe)).data.prev);
+    }
+    // rounds played today at the café you checked in to (activity, capped at 10 a day; results never count)
+    match /plays/{id} {
+      allow read: if signedIn();
+      allow create, update: if google()
+        && request.resource.data.keys().hasOnly(['uid', 'cafe', 'day', 'n', 'g', 'mate', 'at', 't'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.day == math.floor((now() + 28800000) / 86400000)
+        && id == request.auth.uid + '__' + string(request.resource.data.day)
+        && exists(/databases/$(database)/documents/visits/$(id))
+        && request.resource.data.cafe == get(/databases/$(database)/documents/visits/$(id)).data.cafe
+        && request.resource.data.n is int && request.resource.data.n <= 10
+        && request.resource.data.n == (resource == null ? 1 : resource.data.n + 1)
+        && request.resource.data.g is list && request.resource.data.g.size() <= 6
+        && request.resource.data.mate is bool && fresh(request.resource.data.at);
+    }
+    // "player reached level N at café Y": written once by the player, read by Lezeki's backend to issue the café's reward
+    match /levelups/{id} {
+      allow read: if signedIn() && resource.data.uid == request.auth.uid;
+      allow create: if google()
+        && request.resource.data.keys().hasOnly(['uid', 'cafe', 'level', 'pts', 'ext', 'at', 't'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.level is int && request.resource.data.level >= 2 && request.resource.data.level <= 50
+        && id == request.auth.uid + '__' + request.resource.data.cafe + '__' + string(request.resource.data.level)
+        && cafeExists(request.resource.data.cafe) && request.resource.data.pts is int && fresh(request.resource.data.at);
     }
     // short locks used when joining a room
     match /leases/{id} {
