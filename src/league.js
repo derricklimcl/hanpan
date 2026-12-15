@@ -1,25 +1,26 @@
-// ===== Café league groundwork (beta): "Your café", check-ins, Club Coins, Kopitiam Cup =====
-// Rules this code keeps (see docs/league.md):
-//  - Club Coins come only from visiting (check-in) and spending (recorded by café staff). Never from game results or chips.
-//  - Coins cannot be bought, cashed out or sent to another player. Nothing here sells anything.
+// ===== Café league groundwork (beta): "Your café", QR check-ins, Club Points, café rankings =====
+// Rules this code keeps (Lezeki ecosystem rules, Derrick 2026-12-15; see docs/league.md):
+//  - Club Points are a score only: shown to the player and counted in café rankings. Nothing can be bought,
+//    redeemed or spent with them, and Hanpan has no currency of its own (Lezeki coins are the only coins).
+//  - Club Points come only from check-ins (visits). Never from game results or chips. No spend/bill feature here:
+//    later, points become each café's Lezeki points, issued and spent through Lezeki's till, not stored in Firebase.
 //  - Cafés rank in the Kopitiam Cup by the skill rating of their regulars, not by chips won.
 // Data (plain Firestore fields so the security rules can check them):
 //  cafes/<id>      {name, area, staff:[uid], qd:[weekday 0-6], qf, qt (quiet hours, Malaysia time), t}
 //  cafecodes/<id>  {code, prev, t}           rotating check-in code; only staff can read it
-//  members/<uid>   {home, since, ext, t}     your café; ext = loyalty-app member id (set by the loyalty app later)
+//  members/<uid>   {home, since, ext, t}     your café; ext = Lezeki account id (for "Sign in with Lezeki" later)
 //  visits/<uid>__<day>  {uid, cafe, day, code, at}   one check-in per day; day = days since 1970 in Malaysia time
-//  spends/<id>     {uid, cafe, amt, by, at}   written by café staff at the counter
 //  admins/<uid>    created by hand in the Firebase console
 
 const LG_TZ = 8 * 3600e3, LG_DAY = 864e5;
-const LG_VISIT = 5, LG_SPEND = 10, LG_SPEND_MIN = 10, LG_ROTATE = 120e3, LG_ACTIVE = 10, LG_CUP_MIN = 3;
+const LG_VISIT = 5, LG_ROTATE = 120e3, LG_ACTIVE = 10, LG_CUP_MIN = 3;
 const lgDay = (t = Date.now()) => Math.floor((t + LG_TZ) / LG_DAY);
 const monthId = (t = Date.now()) => new Date(t + LG_TZ).toISOString().slice(0, 7);
 const lgLocal = t => new Date(t + LG_TZ); // read with getUTC* to get Malaysia time
 const WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
-st.lg = { tab: 'mine', cafes: [], member: null, admin: false, visits: [], spends: [], members: [], msg: '', err: false, busy: false,
-  intro: 0, pay: null, ci: null, counter: null, ccode: null, amt: '', edit: null, loaded: false, url: '' };
+st.lg = { tab: 'mine', cafes: [], member: null, admin: false, visits: [], members: [], mvisits: [], msg: '', err: false, busy: false,
+  intro: 0, ci: null, counter: null, ccode: null, edit: null, loaded: false, url: '' };
 
 // ----- helpers -----
 const lgCafe = id => st.lg.cafes.find(c => c.id === id);
@@ -36,14 +37,12 @@ function lgQuietText(c){
   const hr = h => { h = h | 0; return (h % 12 || 12) + (h < 12 ? ' am' : ' pm'); };
   return `${days}, ${hr(c.qf)} to ${hr(c.qt)}`;
 }
-const visitCoins = v => LG_VISIT * (lgQuiet(lgCafe(v.cafe), v.at) ? 2 : 1);
-const spendCoins = s => (+s.amt >= LG_SPEND_MIN ? LG_SPEND : 0);
-// what the loyalty app will read: everything a member earned, and why
+const visitPts = v => LG_VISIT * (lgQuiet(lgCafe(v.cafe), v.at) ? 2 : 1);
+// for Lezeki later: the player's café and visit points (a score, not a balance)
 function leagueSummary(){
-  const vs = st.lg.visits, sp = st.lg.spends;
-  const items = [...vs.map(v => ({ t: v.at, n: visitCoins(v), what: 'Check-in at ' + (lgCafe(v.cafe)?.name || 'a café') + (visitCoins(v) > LG_VISIT ? ' (quiet hours, double)' : '') })),
-    ...sp.map(s => ({ t: s.at, n: spendCoins(s), what: 'Spent RM' + (+s.amt).toFixed(2) + ' at ' + (lgCafe(s.cafe)?.name || 'a café') }))].sort((a, b) => b.t - a.t);
-  return { home: st.lg.member?.home || null, ext: st.lg.member?.ext || null, coins: items.reduce((a, x) => a + x.n, 0), items };
+  const vs = st.lg.visits;
+  const items = vs.map(v => ({ t: v.at, n: visitPts(v), what: 'Check-in at ' + (lgCafe(v.cafe)?.name || 'a café') + (visitPts(v) > LG_VISIT ? ' (quiet hours, double)' : '') })).sort((a, b) => b.t - a.t);
+  return { home: st.lg.member?.home || null, ext: st.lg.member?.ext || null, points: items.reduce((a, x) => a + x.n, 0), items };
 }
 window.HP_LEAGUE = { summary: () => leagueSummary() };
 
@@ -54,26 +53,24 @@ let lgSubs = [];
 function leagueInit(){
   if (!st.db || !window.HP_STANDALONE) return;
   const p = new URLSearchParams(location.search);
-  const ci = p.get('ci'), pay = p.get('pay');
+  const ci = p.get('ci');
   if (ci && /^[a-z0-9-]{3,24}\.[A-Z0-9]{6}$/.test(ci)) st.lg.ci = { cafe: ci.split('.')[0], code: ci.split('.')[1] };
-  if (pay && /^[A-Za-z0-9]{6,64}$/.test(pay)) st.lg.pay = pay;
   st.lg.url = location.origin + location.pathname;
-  if (ci || pay){ history.replaceState(null, '', location.pathname + location.hash); }
+  if (ci){ history.replaceState(null, '', location.pathname + location.hash); }
   st.db.collection('cafes').onSnapshot(q => { st.lg.cafes = q.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => String(a.name).localeCompare(b.name)); lgRefresh(); }, () => {});
   st.db.collection('members').onSnapshot(q => { st.lg.members = q.docs.map(d => ({ id: d.id, ...d.data() })); st.lg.member = st.lg.members.find(m => m.id === st.uid) || null; st.lg.loaded = true; lgRefresh(); }, () => {});
   if (st.uid){
     st.db.collection('visits').where('uid', '==', st.uid).onSnapshot(q => { st.lg.visits = q.docs.map(d => d.data()); lgRefresh(); }, () => {});
-    st.db.collection('spends').where('uid', '==', st.uid).onSnapshot(q => { st.lg.spends = q.docs.map(d => d.data()); lgRefresh(); }, () => {});
     st.db.doc('admins/' + st.uid).get().then(s => { st.lg.admin = !!s.exists; lgRefresh(); }).catch(() => {});
   }
-  if (st.lg.ci || st.lg.pay){ st.view = 'league'; st.lg.tab = st.lg.pay ? 'counter' : 'mine'; render(); }
+  if (st.lg.ci){ st.view = 'league'; st.lg.tab = 'mine'; render(); }
   if (st.lg.ci) setTimeout(lgAutoCheckin, 800);
 }
 function lgRefresh(){ if (st.view === 'league' || st.view === 'lobby') render(); }
 
 // ----- actions -----
 async function lgJoin(cafe){
-  if (!lgGoogle()) return lgSay('Sign in with Google first, so your café and coins stay with you on every device.', true);
+  if (!lgGoogle()) return lgSay('Sign in with Google first, so your café and points stay with you on every device.', true);
   if (!lgCafe(cafe)) return lgSay('That café is not in Hanpan yet.', true);
   const m = st.lg.member;
   if (m && m.home === cafe) return lgSay('This is already your café.');
@@ -99,7 +96,7 @@ async function lgCheckin(cafe, code){
     if (!st.lg.member) await st.db.doc('members/' + st.uid).set({ home: cafe, since: Date.now(), ext: null });
     await st.db.doc('visits/' + st.uid + '__' + day).set({ uid: st.uid, cafe, day, code, at: Date.now() });
     const c = lgCafe(cafe); const n = lgQuiet(c, Date.now()) ? LG_VISIT * 2 : LG_VISIT;
-    st.lg.ci = null; lgSay(`Checked in at ${c.name}. +${n} Club Coins${n > LG_VISIT ? ' (quiet-hour double)' : ''}.`);
+    st.lg.ci = null; lgSay(`Checked in at ${c.name}. +${n} Club Points${n > LG_VISIT ? ' (quiet-hour double)' : ''}.`);
   } catch (e){ lgSay('That code did not work. Codes change every 2 minutes, so scan the QR at the counter again.', true); }
 }
 function lgAutoCheckin(){
@@ -108,26 +105,6 @@ function lgAutoCheckin(){
   if (!lgGoogle()){ st.lg.msg = 'Sign in with Google below, then scan the café QR again to check in.'; st.lg.err = true; return render(); }
   lgCheckin(ci.cafe, ci.code);
 }
-async function lgRecordSpend(){
-  const cafe = st.lg.counter, uid = st.lg.pay, amt = Math.round(parseFloat(st.lg.amt) * 100) / 100;
-  if (!cafe || !(lgCafe(cafe)?.staff || []).includes(st.uid)) return lgSay('Only staff of this café can record a spend.', true);
-  if (!uid) return lgSay('Scan the member\'s QR first.', true);
-  if (uid === st.uid) return lgSay('Staff cannot record their own spending.', true);
-  if (!(amt > 0 && amt < 100000)) return lgSay('Enter the bill amount in RM.', true);
-  st.lg.busy = true; render();
-  try {
-    await st.db.doc('spends/' + rid(10) + rid(10)).set({ uid, cafe, amt, by: st.uid, at: Date.now() });
-    st.lg.pay = null; st.lg.amt = '';
-    lgSay(`Saved RM${amt.toFixed(2)}.${amt >= LG_SPEND_MIN ? ` The member gets ${LG_SPEND} Club Coins.` : ` Bills under RM${LG_SPEND_MIN} earn no coins.`}`);
-  } catch (e){ lgSay('Could not save. Check you are signed in as staff.', true); }
-}
-async function lgFindMember(h){
-  h = String(h || '').trim().replace(/^@/, '').toLowerCase();
-  if (!/^[a-z0-9_]{3,15}$/.test(h)) return lgSay('Type the member\'s @username.', true);
-  try { const s = await st.db.doc('handles/' + h).get(); if (!s.exists) return lgSay('No player has that username.', true); st.lg.pay = s.data().uid; lgSay(''); }
-  catch (e){ lgSay('Could not look that up.', true); }
-}
-
 // counter screen: keeps a fresh check-in code while it is open
 let lgTimer = null;
 async function lgRotate(){
@@ -167,7 +144,18 @@ async function lgStaff(cafe, add){
   catch (e){ lgSay('Could not update staff.', true); }
 }
 
-// ----- Kopitiam Cup: cafés ranked by their regulars' skill -----
+// ----- café rankings: Kopitiam Cup (regulars' skill) and Club Points this month (check-ins) -----
+let lgMonth = { id: null, at: 0 };
+function lgMonthVisits(){
+  const mid = monthId(); if (lgMonth.id === mid && Date.now() - lgMonth.at < 60e3) return;
+  lgMonth = { id: mid, at: Date.now() };
+  const d0 = lgDay(Date.parse(mid + '-01T00:00:00Z') - LG_TZ);
+  st.db.collection('visits').where('day', '>=', d0).get().then(q => { st.lg.mvisits = q.docs.map(d => d.data()); if (st.lg.tab === 'cup') render(); }).catch(() => {});
+}
+function lgPointsBoard(){
+  const by = {}; st.lg.mvisits.forEach(v => { if (lgCafe(v.cafe)) by[v.cafe] = (by[v.cafe] || 0) + visitPts(v); });
+  return st.lg.cafes.map(c => ({ c, pts: by[c.id] || 0 })).sort((a, b) => b.pts - a.pts);
+}
 function lgCup(){
   const mid = monthId(); const stats = (st.lb && st.lb.stats) || [];
   const by = {};
@@ -194,28 +182,28 @@ function lgQR(text, px = 220){
 // ----- views -----
 function leagueEntry(){
   if (!st.db || !window.HP_STANDALONE) return '';
-  const m = st.lg.member, c = m && lgCafe(m.home), coins = leagueSummary().coins;
+  const m = st.lg.member, c = m && lgCafe(m.home), pts = leagueSummary().points;
   return `<section class="panel lgentry" style="margin-top:24px" aria-label="Your café">
     <div class="top" style="margin-bottom:4px"><h2>☕ Your café <span class="tag">Beta</span></h2><button class="btn small" id="lgopen">${c ? 'Open' : 'Find your café'}</button></div>
-    <p class="small muted" style="margin:0">${c ? `<b>${esc(c.name)}</b> · ${coins} Club Coin${coins === 1 ? '' : 's'}` : 'Play for a café near you. Check in when you visit and earn Club Coins.'}</p>
+    <p class="small muted" style="margin:0">${c ? `<b>${esc(c.name)}</b> · ${pts} Club Point${pts === 1 ? '' : 's'}` : 'Play for a café near you. Check in when you visit and earn Club Points.'}</p>
   </section>`;
 }
 
 const LG_INTRO = [
   ['☕', 'Pick your café', 'Choose the café you play at most. You play for that café, and it shows next to your name.'],
   ['📷', 'Scan the QR when you visit', 'Every partner café has a QR code at the counter. Scan it with your phone camera to check in, once a day.'],
-  ['🪙', 'Coins come from visiting', 'Check-ins and café bills earn Club Coins. Winning games never earns coins, so everyone earns the same way.'],
+  ['⭐', 'Points show your loyalty', 'Each check-in earns Club Points for you and your café in the café rankings. Points are a score, not money. Winning games never earns points.'],
 ];
 function leagueView(){
   const L = st.lg;
-  if (L.intro || (!ls('hp-lg-intro') && !L.member && !L.pay && !L.ci)){
+  if (L.intro || (!ls('hp-lg-intro') && !L.member && !L.ci)){
     const i = L.intro ? L.intro - 1 : 0, s = LG_INTRO[i];
     return `<div class="wrap"><div class="top"><h2>Your café</h2><button class="btn" id="lgback">Back</button></div>
       <div class="panel lgintro"><div class="lgbig">${s[0]}</div><p class="small muted">Step ${i + 1} of 3</p><h3>${s[1]}</h3><p>${s[2]}</p>
       <div class="row" style="justify-content:center"><button class="btn" id="lgskip">Skip</button><button class="btn pri" id="lgnext" data-i="${i}">${i < 2 ? 'Next' : 'Got it'}</button></div></div></div>`;
   }
   const tabs = [['mine', 'Your café'], ['cup', 'Café rankings']];
-  if (lgStaffOf().length || L.pay) tabs.push(['counter', 'Counter']);
+  if (lgStaffOf().length) tabs.push(['counter', 'Counter']);
   if (L.admin) tabs.push(['admin', 'Manage cafés']);
   const body = L.tab === 'cup' ? lgCupHTML() : L.tab === 'counter' ? lgCounterHTML() : L.tab === 'admin' ? lgAdminHTML() : lgMineHTML();
   return `<div class="wrap"><div class="top"><h2>☕ Your café <span class="tag">Beta</span></h2><div class="row"><button class="btn small" id="lghelp">How it works</button><button class="btn" id="lgback">Back</button></div></div>
@@ -226,35 +214,37 @@ function leagueView(){
 
 function lgMineHTML(){
   const L = st.lg, m = L.member, c = m && lgCafe(m.home);
-  if (!lgGoogle()) return `<div class="panel"><p>Sign in with Google so your café and coins stay with you on every device.</p>${acctHTML()}</div>`;
+  if (!lgGoogle()) return `<div class="panel"><p>Sign in with Google so your café and points stay with you on every device.</p>${acctHTML()}</div>`;
   const sum = leagueSummary();
-  const pick = `<div class="lgcafes">${L.cafes.length ? L.cafes.map(x => `<button class="btn lgcafe" data-lgjoin="${esc(x.id)}" aria-pressed="${m && m.home === x.id}"><b>${esc(x.name)}</b><span class="small muted">${esc(x.area || '')}${lgQuietText(x) ? ' · double coins ' + esc(lgQuietText(x)) : ''}</span></button>`).join('') : '<p class="small muted">No partner cafés yet.</p>'}</div>`;
+  const pick = `<div class="lgcafes">${L.cafes.length ? L.cafes.map(x => `<button class="btn lgcafe" data-lgjoin="${esc(x.id)}" aria-pressed="${m && m.home === x.id}"><b>${esc(x.name)}</b><span class="small muted">${esc(x.area || '')}${lgQuietText(x) ? ' · double points ' + esc(lgQuietText(x)) : ''}</span></button>`).join('') : '<p class="small muted">No partner cafés yet.</p>'}</div>`;
   if (!c) return `<div class="panel"><h3>Pick your café</h3><p class="small muted">The café you play at most. You can change it once a month.</p>${pick}</div>`;
   const today = L.visits.some(v => v.day === lgDay());
   return `<div class="hero" style="align-items:start">
     <div class="panel"><p class="small muted" style="margin:0">Your café</p><h3 style="margin:2px 0">${esc(c.name)}</h3><p class="small muted" style="margin:0">${esc(c.area || '')}</p>
-      ${lgQuietText(c) ? `<p class="small">Double coins: ${esc(lgQuietText(c))}</p>` : ''}
-      <div class="lgcoins"><b>${sum.coins}</b> Club Coins</div>
-      <p class="small muted">Earned by visiting and spending, never by winning. Coins can't be bought, cashed out or given away. Rewards for coins come with the café loyalty app.</p>
+      ${lgQuietText(c) ? `<p class="small">Double points: ${esc(lgQuietText(c))}</p>` : ''}
+      <div class="lgcoins"><b>${sum.points}</b> Club Points</div>
+      <p class="small muted">Earned by checking in, never by winning. Club Points are a score that shows your loyalty and counts for your café in the rankings. They can't be bought, redeemed or given away.</p>
       <h4>Check in ${today ? '<span class="tag">Done today ✓</span>' : ''}</h4>
       <p class="small muted">At the café, scan the QR at the counter with your phone camera. No camera? Pick the café and type the code under the QR.</p>
       <div class="row"><select id="lgcic" aria-label="Café">${L.cafes.map(x => `<option value="${esc(x.id)}" ${x.id === c.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>
         <input id="lgcode" maxlength="6" placeholder="Code" style="max-width:110px;text-transform:uppercase" autocomplete="off"><button class="btn" id="lgci" ${L.busy || today ? 'disabled' : ''}>Check in</button></div>
       <details style="margin-top:12px"><summary class="small" style="cursor:pointer">Change café</summary>${pick}</details>
     </div>
-    <div class="panel" style="text-align:center"><h3 style="margin-top:0">Your member QR</h3><p class="small muted">Show this when you pay, so staff can add your coins.</p>
-      ${lgQR(L.url + '?pay=' + st.uid, 200)}
-      ${st.profile && st.profile.h ? `<p class="small">@${esc(st.profile.h)}</p>` : ''}
-      <h4 style="text-align:left">Coin history</h4>
+    <div class="panel"><h4 style="margin-top:0">Points history</h4>
       <ul class="lghist">${sum.items.slice(0, 12).map(x => `<li><span class="small">${esc(x.what)}<br><span class="muted">${new Date(x.t).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</span></span><b>${x.n ? '+' + x.n : '0'}</b></li>`).join('') || '<li class="small muted">Nothing yet. Check in on your next visit.</li>'}</ul>
     </div></div>`;
 }
 
 function lgCupHTML(){
-  const rows = lgCup(); const mine = st.lg.member && st.lg.member.home;
-  return `<div class="panel"><h3 style="margin-top:0">Kopitiam Cup · ${new Date(Date.now() + LG_TZ).toLocaleString(undefined, { month: 'long', year: 'numeric', timeZone: 'UTC' })}</h3>
+  lgMonthVisits();
+  const rows = lgCup(), pts = lgPointsBoard(); const mine = st.lg.member && st.lg.member.home;
+  const month = new Date(Date.now() + LG_TZ).toLocaleString(undefined, { month: 'long', year: 'numeric', timeZone: 'UTC' });
+  return `<div class="hero" style="align-items:start"><div class="panel"><h3 style="margin-top:0">Kopitiam Cup · ${month}</h3>
     <p class="small muted">Cafés rank by the skill of their regulars: the average rating of members who played ${LG_ACTIVE}+ ranked rounds this month. A café needs ${LG_CUP_MIN} such regulars to rank. Chips won never count.</p>
-    <ol class="lgcup">${rows.map((r, i) => `<li class="${r.c.id === mine ? 'me' : ''}"><span><b>${r.n >= LG_CUP_MIN ? i + 1 + '.' : '–'} ${esc(r.c.name)}</b><br><span class="small muted">${r.members} member${r.members === 1 ? '' : 's'} · ${r.n} active</span></span><b>${r.n >= LG_CUP_MIN ? r.avg : '<span class="small muted">needs ' + (LG_CUP_MIN - r.n) + ' more</span>'}</b></li>`).join('') || '<li class="small muted">No partner cafés yet.</li>'}</ol></div>`;
+    <ol class="lgcup">${rows.map((r, i) => `<li class="${r.c.id === mine ? 'me' : ''}"><span><b>${r.n >= LG_CUP_MIN ? i + 1 + '.' : '–'} ${esc(r.c.name)}</b><br><span class="small muted">${r.members} member${r.members === 1 ? '' : 's'} · ${r.n} active</span></span><b>${r.n >= LG_CUP_MIN ? r.avg : '<span class="small muted">needs ' + (LG_CUP_MIN - r.n) + ' more</span>'}</b></li>`).join('') || '<li class="small muted">No partner cafés yet.</li>'}</ol></div>
+    <div class="panel"><h3 style="margin-top:0">Most loyal café · ${month}</h3>
+    <p class="small muted">Club Points from everyone's check-ins at each café this month.</p>
+    <ol class="lgcup">${pts.map((r, i) => `<li class="${r.c.id === mine ? 'me' : ''}"><span><b>${r.pts ? i + 1 + '.' : '–'} ${esc(r.c.name)}</b></span><b>${r.pts} pts</b></li>`).join('') || '<li class="small muted">No partner cafés yet.</li>'}</ol></div></div>`;
 }
 
 function lgCounterHTML(){
@@ -263,19 +253,15 @@ function lgCounterHTML(){
   if (!L.counter || !mine.some(c => c.id === L.counter)){ L.counter = mine[0].id; }
   if (!lgTimer) setTimeout(() => lgCounterStart(L.counter), 0);
   const c = lgCafe(L.counter), cc = L.ccode && L.ccode.cafe === c.id ? L.ccode : null;
-  const payName = L.pay ? pName(L.pay) + (pHandle(L.pay) ? ' ' + pHandle(L.pay) : '') : '';
   return `<div class="hero" style="align-items:start">
     <div class="panel" style="text-align:center">
       ${mine.length > 1 ? `<div class="row" style="justify-content:center">${mine.map(x => `<button class="btn small" data-lgctr="${esc(x.id)}" aria-pressed="${x.id === c.id}">${esc(x.name)}</button>`).join('')}</div>` : ''}
       <h3>Check in at ${esc(c.name)}</h3><p class="small muted">Players scan this with their phone camera. It changes every 2 minutes, so it only works here.</p>
       ${cc ? lgQR(L.url + '?ci=' + c.id + '.' + cc.code, 260) + `<div class="code" style="font-size:40px">${esc(cc.code)}</div>` : '<p class="muted">Making a code…</p>'}
-      <p class="small muted">Join this café and check in · ${lgQuiet(c, Date.now()) ? 'Quiet hours now: double coins' : 'Hanpan café league'}</p>
+      <p class="small muted">Join this café and check in · ${lgQuiet(c, Date.now()) ? 'Quiet hours now: double points' : 'Hanpan café league'}</p>
     </div>
-    <div class="panel"><h3 style="margin-top:0">Record a bill</h3>
-      <p class="small muted">Scan the member's QR with this device's camera, or type their @username. Bills of RM${LG_SPEND_MIN} or more give ${LG_SPEND} Club Coins.</p>
-      ${L.pay ? `<p>Member: <b>${esc(payName)}</b> <button class="btn small" id="lgpayx">Change</button></p>
-        <div class="row"><span>RM</span><input id="lgamt" inputmode="decimal" placeholder="Bill amount" value="${esc(L.amt)}" style="max-width:160px"><button class="btn pri" id="lgpay" ${L.busy ? 'disabled' : ''}>Save</button></div>`
-      : `<div class="row"><input id="lgfind" placeholder="@username" style="max-width:200px" autocomplete="off"><button class="btn" id="lgfindb">Find</button></div>`}
+    <div class="panel"><h3 style="margin-top:0">Today at the counter</h3>
+      <p class="small muted">Keep this screen open on a tablet or spare phone by the till. Club Points come from check-ins only.</p>
       <p class="small muted" style="margin-top:14px">Today: ${lgTodayHTML(c.id)}</p>
     </div></div>`;
 }
@@ -292,7 +278,7 @@ function lgAdminHTML(){
   const L = st.lg, e = L.edit && L.edit !== 'new' ? lgCafe(L.edit) : null;
   const form = L.edit ? `<div class="panel" style="margin-top:12px"><h4 style="margin-top:0">${e ? 'Edit ' + esc(e.name) : 'New café'}</h4>
     <div class="row"><input id="lgcn" placeholder="Café name" value="${esc(e?.name || '')}" maxlength="40"><input id="lgca" placeholder="Area, e.g. Bangsar" value="${esc(e?.area || '')}" maxlength="40"></div>
-    <p class="small muted">Quiet hours (double coins)</p>
+    <p class="small muted">Quiet hours (double points)</p>
     <div class="row">${WD.map((d, i) => `<button class="btn small" data-lgqd="${i}" aria-pressed="${!!(e && (e.qd || []).includes(i))}">${d}</button>`).join('')}</div>
     <div class="row"><span class="small">from</span><input id="lgqf" type="number" min="0" max="23" value="${e ? e.qf | 0 : 15}" style="max-width:80px"><span class="small">to</span><input id="lgqt" type="number" min="0" max="24" value="${e ? e.qt | 0 : 18}" style="max-width:80px"><span class="small muted">(24-hour clock)</span></div>
     <div class="row"><button class="btn pri" id="lgsave">Save café</button><button class="btn" id="lgcancel">Cancel</button></div></div>` : '';
@@ -314,12 +300,6 @@ function leagueBind(on){
   on('#lgci', 'click', () => lgCheckin($('#lgcic').value, $('#lgcode').value));
   on('#lgcode', 'keydown', e => { if (e.key === 'Enter') lgCheckin($('#lgcic').value, $('#lgcode').value); });
   on('[data-lgctr]', 'click', e => lgCounterStart(e.currentTarget.dataset.lgctr));
-  on('#lgamt', 'input', e => { st.lg.amt = e.target.value; });
-  on('#lgamt', 'keydown', e => { if (e.key === 'Enter') lgRecordSpend(); });
-  on('#lgpay', 'click', lgRecordSpend);
-  on('#lgpayx', 'click', () => { st.lg.pay = null; render(); });
-  on('#lgfindb', 'click', () => lgFindMember($('#lgfind').value));
-  on('#lgfind', 'keydown', e => { if (e.key === 'Enter') lgFindMember(e.target.value); });
   on('#lgnew', 'click', () => { st.lg.edit = 'new'; render(); });
   on('[data-lgedit]', 'click', e => { st.lg.edit = e.currentTarget.dataset.lgedit; render(); });
   on('#lgcancel', 'click', () => { st.lg.edit = null; render(); });

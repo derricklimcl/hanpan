@@ -48,6 +48,7 @@ service cloud.firestore {
       allow delete: if signedIn() && (resource.data.to == request.auth.uid || resource.data.from == request.auth.uid);
     }
     // ===== café league (beta) =====
+    // Club Points are a score from check-ins only; Hanpan stores no balance or currency (Lezeki rules)
     function now() { return request.time.toMillis(); }
     function fresh(t) { return t is int && t > now() - 300000 && t < now() + 300000; }
     function google() { return signedIn() && request.auth.token.get('email', '') != ''; }
@@ -78,7 +79,7 @@ service cloud.firestore {
         && fresh(request.resource.data.t);
     }
     // your café: Google-signed-in players only; change it at most once every 30 days
-    // ext (the loyalty-app member id) can't be changed from the game
+    // ext (the Lezeki account id, for later) can't be changed from the game
     match /members/{uid} {
       allow read: if signedIn();
       allow create: if google() && request.auth.uid == uid
@@ -103,16 +104,6 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/cafecodes/$(request.resource.data.cafe)).data.t > now() - 600000
         && (request.resource.data.code == get(/databases/$(database)/documents/cafecodes/$(request.resource.data.cafe)).data.code
             || request.resource.data.code == get(/databases/$(database)/documents/cafecodes/$(request.resource.data.cafe)).data.prev);
-    }
-    // bills recorded by café staff at the counter (never for themselves); staff can undo their own entry
-    match /spends/{id} {
-      allow read: if signedIn();
-      allow create: if isStaff(request.resource.data.cafe)
-        && request.resource.data.keys().hasOnly(['uid', 'cafe', 'amt', 'by', 'at', 't'])
-        && request.resource.data.by == request.auth.uid && request.resource.data.uid != request.auth.uid
-        && request.resource.data.uid is string && request.resource.data.amt is number
-        && request.resource.data.amt > 0 && request.resource.data.amt < 100000 && fresh(request.resource.data.at);
-      allow delete: if signedIn() && resource.data.by == request.auth.uid;
     }
     // short locks used when joining a room
     match /leases/{id} {
