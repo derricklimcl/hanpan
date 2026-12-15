@@ -2,6 +2,8 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
+    // the admin page (/admin/) is limited to these accounts; the admin page fills in your account id
+    function isAdmin() { return signedIn() && request.auth.uid in ['ADMIN_UID']; }
     function ok(max) {
       return request.resource.data.keys().hasOnly(['j', 't'])
         && request.resource.data.j is string
@@ -59,6 +61,16 @@ service cloud.firestore {
     match /stats/{uid} {
       allow read: if signedIn();
       allow write: if signedIn() && request.auth.uid == uid && ok(50000);
+    }
+    // sign-up and activity record per player: the player writes their own, only the admin reads everyone's
+    match /members/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow create, update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['g', 'e', 'n', 'c', 's', 'd', 't'])
+        && request.resource.data.g is bool
+        && request.resource.data.e is string && (request.resource.data.e == '' || request.resource.data.e == request.auth.token.email)
+        && request.resource.data.n is string && request.resource.data.n.size() <= 80
+        && request.resource.data.d is list && request.resource.data.d.size() <= 90;
     }
     match /photos/{pid} {
       allow read: if signedIn();

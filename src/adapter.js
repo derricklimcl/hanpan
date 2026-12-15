@@ -15,6 +15,7 @@ function start() {
     if (window.HP_EMU) { connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true }); connectFirestoreEmulator(fs, '127.0.0.1', 8080); }
     await auth.authStateReady();
     if (!auth.currentUser) await signInAnonymously(auth);
+    seen({ auth, fs });
     return { auth, fs };
   })();
   ready.catch(e => console.warn('Hanpan online play unavailable:', e));
@@ -87,6 +88,24 @@ async function shrink(blob) {
   return c.toDataURL('image/jpeg', 0.8);
 }
 
+// members/<uid>: one small write per player per day, read only by the admin page (sign-ups, active days, contact)
+async function seen({ auth, fs }, force) {
+  try {
+    const u = auth.currentUser; if (!u) return;
+    const n = new Date(), day = n.getFullYear() + '-' + String(n.getMonth() + 1).padStart(2, '0') + '-' + String(n.getDate()).padStart(2, '0');
+    const key = 'hp-seen-' + u.uid;
+    if (!force && localStorage.getItem(key) === day) return;
+    const ref = doc(fs, 'members/' + u.uid);
+    let d = [];
+    try { const s = await getDoc(ref); const x = s.exists() ? s.data().d : null; if (Array.isArray(x)) d = x.filter(v => typeof v === 'string'); } catch (e) {}
+    if (!d.includes(day)) d = [...d, day].slice(-90);
+    const g = u.providerData.find(p => p.providerId === 'google.com');
+    await setDoc(ref, { g: !!g, e: g && u.email ? u.email : '', n: g ? String(g.displayName || '').slice(0, 80) : '',
+      c: Date.parse(u.metadata.creationTime) || Date.now(), s: Date.now(), d, t: Date.now() });
+    localStorage.setItem(key, day);
+  } catch (e) { /* rules not published yet, or offline: skip quietly */ }
+}
+
 // sign-in: everyone starts as a guest; Google sign-in keeps the guest's stats by linking the account
 window.HP_AUTH = {
   info: async () => { const { auth } = await start(); const u = auth.currentUser; const g = u && u.providerData.find(p => p.providerId === 'google.com');
@@ -96,6 +115,7 @@ window.HP_AUTH = {
     const u = auth.currentUser;
     try {
       if (u && u.isAnonymous) await linkWithPopup(u, prov); else await signInWithPopup(auth, prov);
+      await seen({ auth, fs: (await start()).fs }, true);
       return { ok: true, switched: false };
     } catch (e) {
       if (e && (e.code === 'auth/credential-already-in-use' || e.code === 'auth/email-already-in-use')) {
@@ -106,10 +126,11 @@ window.HP_AUTH = {
     }
   },
   signOut: async () => { const { auth } = await start(); await signOut(auth); },
+  uid: async () => { const { auth } = await start(); return auth.currentUser ? auth.currentUser.uid : ''; },
 };
 if (window.HP_EMU) window.HP_AUTH.emuGoogle = async (sub, name) => { // emulator only: fake Google account for tests
   const { auth } = await start(); const cred = GoogleAuthProvider.credential(JSON.stringify({ sub, email: sub + '@example.com', name, email_verified: true }));
-  try { await linkWithCredential(auth.currentUser, cred); return { switched: false }; }
+  try { await linkWithCredential(auth.currentUser, cred); await seen({ auth, fs: (await start()).fs }, true); return { switched: false }; }
   catch (e) { const c2 = GoogleAuthProvider.credentialFromError(e) || cred; await signInWithCredential(auth, c2); return { switched: true }; }
 };
 window.HP_STANDALONE = true;

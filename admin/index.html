@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Hanpan admin</title>
+<link rel="icon" href="../icon.svg">
+<style>
+:root{color-scheme:light;--bg:#f4f5f7;--surface-1:#ffffff;--text-primary:#191919;--text-secondary:#5f6368;--line:#e3e5e8;--grid:#eceef1;--series-1:#257de0;--accent:#b3202a;--good:#0a7d22;--warn-bg:#fff6e0;--warn-line:#f2c45a}
+@media (prefers-color-scheme: dark){:root{color-scheme:dark;--bg:#111214;--surface-1:#191919;--text-primary:#efefef;--text-secondary:#9c9c9c;--line:#2c2e33;--grid:#26282c;--series-1:#338ced;--accent:#e0505a;--good:#3cc35a;--warn-bg:#2b2412;--warn-line:#8a6a1e}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text-primary);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:14px 20px;background:var(--surface-1);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:2}
+header h1{font-size:18px;margin:0;flex:1}
+header .who{color:var(--text-secondary);font-size:13px}
+main{max-width:1200px;margin:0 auto;padding:20px}
+button,.btn{font:inherit;font-weight:600;min-height:38px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:var(--surface-1);color:var(--text-primary);cursor:pointer}
+button:hover{border-color:var(--text-secondary)}
+button.pri{background:var(--accent);border-color:var(--accent);color:#fff}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--series-1);outline-offset:2px}
+.card{background:var(--surface-1);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-bottom:16px}
+.card h2{font-size:15px;margin:0 0 10px}
+.muted{color:var(--text-secondary)}.small{font-size:13px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:12px;margin-bottom:16px}
+.tile{background:var(--surface-1);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.tile .k{font-size:12px;color:var(--text-secondary);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+.tile .v{font-size:28px;font-weight:700;line-height:1.2;font-variant-numeric:tabular-nums}
+.tile .s{font-size:12px;color:var(--text-secondary)}
+.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px}
+.chart{position:relative}
+.chart svg{display:block;width:100%;height:auto;overflow:visible}
+.chart .tip{position:absolute;pointer-events:none;background:var(--text-primary);color:var(--surface-1);font-size:12px;padding:4px 8px;border-radius:6px;white-space:nowrap;transform:translate(-50%,-110%);display:none}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+input,select{font:inherit;min-height:38px;padding:0 10px;border-radius:8px;border:1px solid var(--line);background:var(--surface-1);color:var(--text-primary)}
+input[type=search]{flex:1;min-width:180px}
+.tablewrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--grid);white-space:nowrap}
+th{font-size:12px;color:var(--text-secondary);font-weight:600;position:sticky;top:0;background:var(--surface-1)}
+th button{all:unset;cursor:pointer}th button:focus-visible{outline:2px solid var(--series-1)}
+td.n,th.n{text-align:right}
+.badge{display:inline-block;font-size:11px;font-weight:700;padding:1px 7px;border-radius:99px;border:1px solid var(--line)}
+.badge.g{color:var(--good);border-color:currentColor}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--good);margin-right:6px}
+.warn{background:var(--warn-bg);border-color:var(--warn-line)}
+textarea{width:100%;min-height:220px;font:12px/1.4 ui-monospace,Menlo,monospace;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--text-primary);padding:10px}
+code{font:13px ui-monospace,Menlo,monospace;background:var(--bg);padding:1px 5px;border-radius:4px}
+ol li{margin-bottom:6px}
+.hide{display:none!important}
+</style>
+</head>
+<body>
+<header>
+  <h1>Hanpan admin</h1>
+  <span class="who" id="who">Connecting…</span>
+  <button id="refresh" class="hide">Refresh</button>
+  <button id="signin" class="pri hide">Sign in with Google</button>
+</header>
+<main id="main"><p class="muted">Loading…</p></main>
+
+<script src="../config.js"></script>
+<script src="../fb.js"></script>
+<script>
+(() => {
+const GAMES = { gostop:'Go-Stop', big2:'Big Two', mahjong:'Mahjong', rummy:'Tile Rummy', cpoker:'Chinese Poker' };
+const DAY = 864e5;
+const SEASON0 = Date.UTC(2026, 0, 5); // same as the game: 8-week seasons from here
+const seasonId = () => 'S' + (Math.floor((Date.now() - SEASON0) / (56 * DAY)) + 1);
+const ymd = t => { const n = new Date(t); return n.getFullYear() + '-' + String(n.getMonth() + 1).padStart(2, '0') + '-' + String(n.getDate()).padStart(2, '0'); };
+const weekId = () => { const d = new Date(); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return ymd(d); };
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+const fmtDate = t => t ? new Date(t).toLocaleDateString(undefined, { day:'numeric', month:'short', year:'numeric' }) : '';
+const ago = t => { if (!t) return ''; const d = Math.floor((Date.now() - t) / DAY); return d <= 0 ? 'today' : d === 1 ? 'yesterday' : d + ' days ago'; };
+const sum = o => Object.values(o || {}).reduce((a, b) => a + (+b || 0), 0);
+const $ = id => document.getElementById(id);
+const main = $('main');
+
+let db = null, me = '', rows = [], sortKey = 'last', sortDir = -1, filter = '', typeFilter = 'all';
+
+async function boot() {
+  if (!window.claude || !window.HP_AUTH) { main.innerHTML = '<div class="card">The site’s Firebase files did not load. Check that <code>config.js</code> and <code>fb.js</code> sit next to this folder.</div>'; return; }
+  db = await window.claude.use('db');
+  if (!db) { main.innerHTML = '<div class="card">Could not connect to Firebase.</div>'; return; }
+  await load();
+}
+
+async function load() {
+  const info = await window.HP_AUTH.info(); me = await window.HP_AUTH.uid();
+  $('who').textContent = info.guest ? 'Signed in as a guest' : (info.email || info.name);
+  $('signin').classList.toggle('hide', !info.guest);
+  $('refresh').classList.add('hide');
+  if (info.guest) { main.innerHTML = '<div class="card"><h2>Sign in to continue</h2><p>This page is only for the Hanpan admin. Sign in with the Google account you use for Hanpan.</p></div>'; return; }
+  main.innerHTML = '<p class="muted">Loading players…</p>';
+  let members;
+  try { members = await db.collection('members').get(); }
+  catch (e) { return setup(info); }
+  const [profiles, stats] = await Promise.all([db.collection('profiles').get().catch(() => ({ docs: [] })), db.collection('stats').get().catch(() => ({ docs: [] }))]);
+  build(members.docs, profiles.docs, stats.docs);
+  $('refresh').classList.remove('hide');
+  render();
+}
+
+async function setup(info) {
+  let rules = '';
+  try { rules = await (await fetch('../src/firestore.rules', { cache: 'no-store' })).text(); } catch (e) {}
+  rules = rules.replace("'ADMIN_UID'", "'" + me + "'");
+  main.innerHTML = `<div class="card warn"><h2>One-time setup: let this account see the dashboard</h2>
+  <p>You are signed in as <b>${esc(info.email || info.name)}</b>, but the database does not yet allow this account to read player records. If this is the Hanpan owner’s account, publish the rules below once.</p>
+  <ol>
+    <li>Open <a href="https://console.firebase.google.com/project/hanpan-85009/firestore/rules" target="_blank" rel="noopener">Firebase console → Firestore → Rules</a>.</li>
+    <li>Replace everything there with the rules below (your account id <code>${esc(me)}</code> is already filled in) and press <b>Publish</b>.</li>
+    <li>Come back here and press <b>Try again</b>.</li>
+  </ol>
+  <p class="row"><button id="copy">Copy rules</button><button id="again" class="pri">Try again</button></p>
+  <textarea id="rules" readonly aria-label="Firestore rules to publish">${esc(rules || 'Could not load the rules file.')}</textarea></div>`;
+  $('copy').onclick = async () => { try { await navigator.clipboard.writeText($('rules').value); $('copy').textContent = 'Copied'; } catch (e) { $('rules').select(); } };
+  $('again').onclick = load;
+}
+
+function build(mdocs, pdocs, sdocs) {
+  const by = {};
+  const get = id => by[id] = by[id] || { id };
+  mdocs.forEach(d => { const x = d.data() || {}; Object.assign(get(d.id), { m: true, google: !!x.g, email: x.e || '', gname: x.n || '', joined: +x.c || 0, seen: +x.s || 0, days: Array.isArray(x.d) ? x.d : [] }); });
+  pdocs.forEach(d => { const x = d.data() || {}; Object.assign(get(d.id), { name: String(x.name || '').slice(0, 30), handle: x.h || '', pAt: +x.at || 0 }); });
+  const sid = seasonId(), wid = weekId();
+  sdocs.forEach(d => { const x = d.data() || {}; const r = get(d.id);
+    let p = 0, w = 0, c = 0; const per = {};
+    for (const [k, g] of Object.entries(x.g || {})) { p += g.p || 0; w += g.w || 0; c += g.c || 0; per[k] = g.p || 0; }
+    const ratings = Object.entries(x.r || {}).filter(([, v]) => v && v.n >= 10).map(([k, v]) => ({ k, v: v.v }));
+    const best = ratings.sort((a, b) => b.v - a.v)[0];
+    Object.assign(r, { rounds: p, wins: w, chips: Math.round(c * 10) / 10, per,
+      sp: x.sp && x.sp.id === sid ? sum(x.sp.g) : 0, spG: x.sp && x.sp.id === sid ? x.sp.g : {},
+      wp: x.wp && x.wp.id === wid ? sum(x.wp.g) : 0, rating: best ? best.v : null, ratingGame: best ? best.k : '', sAt: +x.at || 0 });
+  });
+  rows = Object.values(by).map(r => ({ ...r, last: Math.max(r.seen || 0, r.pAt || 0, r.sAt || 0), rounds: r.rounds || 0, wins: r.wins || 0, chips: r.chips || 0, sp: r.sp || 0, wp: r.wp || 0,
+    display: r.name || r.gname || 'Player', type: r.google ? 'google' : 'guest' }));
+}
+
+function kpis() {
+  const now = Date.now(), t0 = ymd(now);
+  const within = n => rows.filter(r => r.last && now - r.last < n * DAY).length;
+  const google = rows.filter(r => r.google).length;
+  const newWeek = rows.filter(r => r.joined && now - r.joined < 7 * DAY).length;
+  const seasonPts = rows.reduce((a, r) => a + r.sp, 0), rounds = rows.reduce((a, r) => a + r.rounds, 0);
+  const tile = (k, v, s) => `<div class="tile"><div class="k">${k}</div><div class="v">${v.toLocaleString()}</div>${s ? `<div class="s">${s}</div>` : ''}</div>`;
+  return `<div class="tiles">
+    ${tile('Players', rows.length, `${newWeek} joined in the last 7 days`)}
+    ${tile('Google accounts', google, `${rows.length - google} guests`)}
+    ${tile('Active today', rows.filter(r => r.days && r.days.includes(t0) || (r.last && ymd(r.last) === t0)).length)}
+    ${tile('Active 7 days', within(7))}
+    ${tile('Active 30 days', within(30))}
+    ${tile('Rounds played', rounds, 'all time, all players')}
+    ${tile('Season points', seasonPts, `Season ${seasonId().slice(1)} so far`)}
+  </div>`;
+}
+
+// one-series bar chart, last N days; hover shows the exact value
+function barChart(title, data, note) {
+  const W = 560, H = 200, L = 30, B = 22, T = 10, n = data.length, max = Math.max(4, ...data.map(d => d.v));
+  const step = Math.ceil(max / 4), top = step * 4, bw = (W - L) / n, y = v => T + (H - T - B) * (1 - v / top);
+  let g = '';
+  for (let i = 0; i <= 4; i++) { const v = step * i, yy = y(v); g += `<line x1="${L}" x2="${W}" y1="${yy}" y2="${yy}" stroke="var(--grid)"/><text x="${L - 6}" y="${yy + 4}" text-anchor="end" font-size="11" fill="var(--text-secondary)">${v}</text>`; }
+  data.forEach((d, i) => {
+    const x = L + i * bw + 1, w = Math.max(2, bw - 2), yy = y(d.v), h = H - B - yy;
+    if (d.v > 0) g += `<path d="M${x},${H - B}V${yy + Math.min(4, h)}q0,-${Math.min(4, h)} ${Math.min(4, w / 2)},-${Math.min(4, h)}H${x + w - Math.min(4, w / 2)}q${Math.min(4, w / 2)},0 ${Math.min(4, w / 2)},${Math.min(4, h)}V${H - B}Z" fill="var(--series-1)"/>`;
+    g += `<rect x="${L + i * bw}" y="${T}" width="${bw}" height="${H - T - B}" fill="transparent" data-i="${i}"/>`;
+    if ((n - 1 - i) % 7 === 0) g += `<text x="${x + w / 2}" y="${H - 6}" text-anchor="middle" font-size="11" fill="var(--text-secondary)">${esc(d.lab)}</text>`;
+  });
+  g += `<line x1="${L}" x2="${W}" y1="${H - B}" y2="${H - B}" stroke="var(--text-secondary)" stroke-opacity=".5"/>`;
+  return `<div class="card"><h2>${title}</h2>${note ? `<p class="small muted" style="margin:-6px 0 8px">${note}</p>` : ''}<div class="chart" data-vals='${esc(JSON.stringify(data.map(d => [d.full, d.v])))}'><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(title)}">${g}</svg><div class="tip"></div></div></div>`;
+}
+function lastDays(n) { const out = []; for (let i = n - 1; i >= 0; i--) { const t = Date.now() - i * DAY; out.push({ key: ymd(t), lab: new Date(t).toLocaleDateString(undefined, { day:'numeric', month:'short' }), full: new Date(t).toLocaleDateString(undefined, { weekday:'short', day:'numeric', month:'short' }) }); } return out; }
+function charts() {
+  const days = lastDays(30);
+  const joins = days.map(d => ({ ...d, v: rows.filter(r => r.joined && ymd(r.joined) === d.key).length }));
+  const active = days.map(d => ({ ...d, v: rows.filter(r => r.days && r.days.includes(d.key)).length }));
+  const started = rows.filter(r => r.m).length;
+  const note = started < rows.length ? `${rows.length - started} players haven’t opened the app since tracking started, so they aren’t in these charts yet.` : '';
+  return `<div class="charts">${barChart('New players per day (last 30 days)', joins, note)}${barChart('Active players per day (last 30 days)', active, note)}</div>`;
+}
+function gamesTable() {
+  const per = {}; Object.keys(GAMES).forEach(k => per[k] = { rounds: 0, players: 0, sp: 0 });
+  rows.forEach(r => { for (const [k, v] of Object.entries(r.per || {})) { if (!per[k]) continue; per[k].rounds += v; if (v) per[k].players++; }
+    for (const [k, v] of Object.entries(r.spG || {})) if (per[k]) per[k].sp += +v || 0; });
+  return `<div class="card"><h2>By game</h2><div class="tablewrap"><table><thead><tr><th>Game</th><th class="n">Players</th><th class="n">Rounds (their own count)</th><th class="n">Season points</th></tr></thead><tbody>
+  ${Object.entries(GAMES).map(([k, nm]) => `<tr><td>${nm}</td><td class="n">${per[k].players}</td><td class="n">${per[k].rounds.toLocaleString()}</td><td class="n">${per[k].sp}</td></tr>`).join('')}
+  </tbody></table></div><p class="small muted">Each player counts their own rounds, so a 4-player round adds up to 4 here.</p></div>`;
+}
+const COLS = [['display', 'Player'], ['type', 'Account'], ['email', 'Email'], ['joined', 'Joined'], ['last', 'Last active'], ['rounds', 'Rounds', 1], ['wins', 'Wins', 1], ['chips', 'Chips', 1], ['sp', 'Season pts', 1], ['wp', 'Week pts', 1], ['rating', 'Best rating', 1]];
+function playersTable() {
+  const q = filter.trim().toLowerCase();
+  const list = rows.filter(r => (typeFilter === 'all' || r.type === typeFilter) && (!q || [r.display, r.handle, r.email, r.gname, r.id].some(v => v && String(v).toLowerCase().includes(q))))
+    .sort((a, b) => { const x = a[sortKey], y = b[sortKey]; return (typeof x === 'string' || typeof y === 'string' ? String(x || '').localeCompare(String(y || '')) : (x || 0) - (y || 0)) * sortDir; });
+  const th = ([k, lab, num]) => `<th class="${num ? 'n' : ''}" aria-sort="${sortKey === k ? (sortDir > 0 ? 'ascending' : 'descending') : 'none'}"><button data-sort="${k}">${lab}${sortKey === k ? (sortDir > 0 ? ' ▲' : ' ▼') : ''}</button></th>`;
+  const now = Date.now();
+  return `<div class="card"><h2>Players (${list.length})</h2>
+  <div class="row"><input type="search" id="q" placeholder="Search name, @username or email" value="${esc(filter)}" aria-label="Search players">
+  <select id="type" aria-label="Account type"><option value="all">All accounts</option><option value="google"${typeFilter === 'google' ? ' selected' : ''}>Google</option><option value="guest"${typeFilter === 'guest' ? ' selected' : ''}>Guests</option></select>
+  <button id="csv">Download CSV</button></div>
+  <div class="tablewrap"><table><thead><tr>${COLS.map(th).join('')}</tr></thead><tbody>
+  ${list.map(r => `<tr><td>${r.last && now - r.last < 7 * DAY ? '<span class="dot" title="Active in the last 7 days"></span>' : ''}${esc(r.display)}${r.handle ? ` <span class="muted">@${esc(r.handle)}</span>` : ''}</td>
+    <td>${r.google ? '<span class="badge g">Google</span>' : '<span class="badge">Guest</span>'}</td><td>${esc(r.email)}</td>
+    <td>${r.joined ? fmtDate(r.joined) : '<span class="muted">before tracking</span>'}</td><td>${esc(ago(r.last))}</td>
+    <td class="n">${r.rounds}</td><td class="n">${r.wins}</td><td class="n">${r.chips}</td><td class="n">${r.sp}</td><td class="n">${r.wp}</td>
+    <td class="n">${r.rating ? `${r.rating} <span class="muted">${esc(GAMES[r.ratingGame] || '')}</span>` : ''}</td></tr>`).join('') || `<tr><td colspan="${COLS.length}" class="muted">No players match.</td></tr>`}
+  </tbody></table></div>
+  <p class="small muted">Phone numbers aren’t collected: players sign in with Google or play as guests. Ratings show after 10 rated rounds in a game.</p></div>`;
+}
+function csv() {
+  const head = ['id', 'name', 'username', 'account', 'email', 'google_name', 'joined', 'last_active', 'active_days_90', 'rounds', 'wins', 'chips', 'season_points', 'week_points', 'best_rating', 'best_rating_game'];
+  const cell = v => { const s = String(v == null ? '' : v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  const lines = [head.join(',')].concat(rows.map(r => [r.id, r.name || '', r.handle || '', r.type, r.email || '', r.gname || '', r.joined ? new Date(r.joined).toISOString() : '', r.last ? new Date(r.last).toISOString() : '', (r.days || []).length, r.rounds, r.wins, r.chips, r.sp, r.wp, r.rating || '', GAMES[r.ratingGame] || ''].map(cell).join(',')));
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' })); a.download = 'hanpan-players-' + ymd(Date.now()) + '.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+function render() {
+  main.innerHTML = kpis() + charts() + gamesTable() + `<div id="pt">${playersTable()}</div>` + `<p class="small muted">Updated ${new Date().toLocaleTimeString()}. Press Refresh for the latest numbers.</p>`;
+  wire();
+}
+function renderTable() { const pos = $('q') && $('q').selectionStart; $('pt').innerHTML = playersTable(); wireTable(); if (document.activeElement === document.body && pos != null) { $('q').focus(); $('q').setSelectionRange(pos, pos); } }
+function wireTable() {
+  $('q').oninput = e => { filter = e.target.value; renderTable(); };
+  $('type').onchange = e => { typeFilter = e.target.value; renderTable(); };
+  $('csv').onclick = csv;
+  document.querySelectorAll('[data-sort]').forEach(b => b.onclick = () => { const k = b.dataset.sort; if (sortKey === k) sortDir = -sortDir; else { sortKey = k; sortDir = ['display', 'type', 'email'].includes(k) ? 1 : -1; } renderTable(); });
+}
+function wire() {
+  wireTable();
+  document.querySelectorAll('.chart').forEach(c => {
+    const vals = JSON.parse(c.dataset.vals), tip = c.querySelector('.tip'), svg = c.querySelector('svg');
+    svg.addEventListener('mousemove', e => { const i = e.target.dataset && e.target.dataset.i; if (i == null) { tip.style.display = 'none'; return; }
+      const [lab, v] = vals[i]; const box = c.getBoundingClientRect(), rb = e.target.getBoundingClientRect();
+      tip.textContent = `${lab}: ${v}`; tip.style.left = (rb.left - box.left + rb.width / 2) + 'px'; tip.style.top = (e.clientY - box.top) + 'px'; tip.style.display = 'block'; });
+    svg.addEventListener('mouseleave', () => tip.style.display = 'none');
+  });
+}
+
+$('signin').onclick = async () => {
+  try { const r = await window.HP_AUTH.google(); if (r && r.switched) location.reload(); else load(); }
+  catch (e) { $('who').textContent = 'Sign-in did not finish: ' + (e && e.code || e); }
+};
+$('refresh').onclick = load;
+boot().catch(e => { main.innerHTML = `<div class="card">Something went wrong: ${esc(e && e.message || e)}</div>`; });
+})();
+</script>
+</body>
+</html>
