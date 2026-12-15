@@ -8,7 +8,7 @@
 // Data (plain Firestore fields so the security rules can check them):
 //  cafes/<id>      {name, area, staff:[uid], qd:[weekday 0-6], qf, qt (quiet hours, Malaysia time), t}
 //  cafecodes/<id>  {code, prev, t}           rotating check-in code; only staff can read it
-//  members/<uid>   {home, since, ext, t}     your café; ext = Lezeki account id (for "Sign in with Lezeki" later)
+//  regulars/<uid>  {home, since, ext, t}     your café; ext = Lezeki account id (for "Sign in with Lezeki" later)
 //  visits/<uid>__<day>  {uid, cafe, day, code, at}   one check-in per day; day = days since 1970 in Malaysia time
 //  plays/<uid>__<day>   {uid, cafe, day, n, g:[games], mate, at}  rounds played that day at the café you checked in to
 //  levelups/<uid>__<cafe>__<level>  {uid, cafe, level, pts, ext, at}  "player reached level N at café Y", for Lezeki to act on
@@ -152,7 +152,7 @@ function leagueInit(){
   st.lg.url = location.origin + location.pathname;
   if (ci || ref){ history.replaceState(null, '', location.pathname + location.hash); }
   st.db.collection('cafes').onSnapshot(q => { st.lg.cafes = q.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => String(a.name).localeCompare(b.name)); lgRefresh(); }, () => {});
-  st.db.collection('members').onSnapshot(q => { st.lg.members = q.docs.map(d => ({ id: d.id, ...d.data() })); st.lg.member = st.lg.members.find(m => m.id === st.uid) || null; st.lg.loaded = true; lgRefCheck(); lgRefresh(); }, () => {});
+  st.db.collection('regulars').onSnapshot(q => { st.lg.members = q.docs.map(d => ({ id: d.id, ...d.data() })); st.lg.member = st.lg.members.find(m => m.id === st.uid) || null; st.lg.loaded = true; lgRefCheck(); lgRefresh(); }, () => {});
   if (st.uid){
     st.db.collection('visits').where('uid', '==', st.uid).onSnapshot(q => { st.lg.visits = q.docs.map(d => d.data()); lgRefresh(); lgLevelUps(); }, () => {});
     st.db.collection('plays').where('uid', '==', st.uid).onSnapshot(q => { st.lg.plays = q.docs.map(d => d.data()); lgRefresh(); lgLevelUps(); }, () => {});
@@ -177,7 +177,7 @@ async function lgJoin(cafe){
   }
   st.lg.busy = true; render();
   try {
-    await st.db.doc('members/' + st.uid).set(m ? { home: cafe, since: Date.now(), ext: m.ext || null, ref: m.ref || null } : lgNewMember(cafe));
+    await st.db.doc('regulars/' + st.uid).set(m ? { home: cafe, since: Date.now(), ext: m.ext || null, ref: m.ref || null } : lgNewMember(cafe));
     lgSay(`${lgCafe(cafe).name} is now your café.`);
   } catch (e){ lgSay('Could not save your café. Try again.', true); }
 }
@@ -190,7 +190,7 @@ async function lgCheckin(cafe, code){
   if (st.lg.visits.some(v => v.day === day)) return lgSay('You already checked in today. Come back tomorrow!');
   st.lg.busy = true; render();
   try {
-    if (!st.lg.member) await st.db.doc('members/' + st.uid).set(lgNewMember(cafe));
+    if (!st.lg.member) await st.db.doc('regulars/' + st.uid).set(lgNewMember(cafe));
     await st.db.doc('visits/' + st.uid + '__' + day).set({ uid: st.uid, cafe, day, code, at: Date.now() });
     const c = lgCafe(cafe); const n = lgQuiet(c, Date.now()) ? LG_VISIT * 2 : LG_VISIT;
     st.lg.ci = null; lgSay(`Checked in at ${c.name}. +${n} Club Points${n > LG_VISIT ? ' (quiet-hour double)' : ''}.`);

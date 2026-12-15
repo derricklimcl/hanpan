@@ -2,6 +2,9 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
+    // the admin page (/admin/) is limited to these accounts; the admin page fills in your account id
+    // admins: listed here, or (café league) a document admins/<uid> added by hand in the Firebase console
+    function isAdmin() { return signedIn() && (request.auth.uid in ['ADMIN_UID'] || exists(/databases/$(database)/documents/admins/$(request.auth.uid))); }
     function ok(max) {
       return request.resource.data.keys().hasOnly(['j', 't'])
         && request.resource.data.j is string
@@ -52,7 +55,6 @@ service cloud.firestore {
     function now() { return request.time.toMillis(); }
     function fresh(t) { return t is int && t > now() - 300000 && t < now() + 300000; }
     function google() { return signedIn() && request.auth.token.get('email', '') != ''; }
-    function isAdmin() { return signedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)); }
     function cafe(id) { return get(/databases/$(database)/documents/cafes/$(id)).data; }
     function cafeExists(id) { return id is string && exists(/databases/$(database)/documents/cafes/$(id)); }
     function isStaff(id) { return signedIn() && cafeExists(id) && request.auth.uid in cafe(id).staff; }
@@ -80,7 +82,7 @@ service cloud.firestore {
     }
     // your café: Google-signed-in players only; change it at most once every 30 days
     // ext (the Lezeki account id, for later) can't be changed from the game
-    match /members/{uid} {
+    match /regulars/{uid} {
       allow read: if signedIn();
       allow create: if google() && request.auth.uid == uid
         && request.resource.data.keys().hasOnly(['home', 'since', 'ext', 'ref', 't'])
@@ -144,6 +146,16 @@ service cloud.firestore {
     match /stats/{uid} {
       allow read: if signedIn();
       allow write: if signedIn() && request.auth.uid == uid && ok(50000);
+    }
+    // sign-up and activity record per player: the player writes their own, only the admin reads everyone's
+    match /members/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow create, update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['g', 'e', 'n', 'c', 's', 'd', 't'])
+        && request.resource.data.g is bool
+        && request.resource.data.e is string && (request.resource.data.e == '' || request.resource.data.e == request.auth.token.email)
+        && request.resource.data.n is string && request.resource.data.n.size() <= 80
+        && request.resource.data.d is list && request.resource.data.d.size() <= 90;
     }
     match /photos/{pid} {
       allow read: if signedIn();

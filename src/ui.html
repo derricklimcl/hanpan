@@ -37,6 +37,9 @@ input{min-height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--l
 .wrap{max-width:1240px;margin:0 auto;padding:clamp(16px,3vw,32px) max(4vw,14px)}
 .muted{color:var(--mute)}.small{font-size:13px}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+/* installed app: no pull-to-refresh bounce, no double-tap zoom, no grey tap flash */
+html{-webkit-tap-highlight-color:transparent}button,.card,.tile{touch-action:manipulation}
+@media (display-mode: standalone){html,body{overscroll-behavior-y:none}body{padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}}
 .panel{background:rgba(0,0,0,.22);border:1px solid var(--line);border-radius:16px;padding:18px}
 /* lobby */
 .hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px;align-items:center}
@@ -315,6 +318,7 @@ const GAMES = [
 /*ANIM*/
 /*JOKERS*/
 /*GUIDE*/
+/*PWA*/
 /*QR*/
 /*LEAGUE*/
 
@@ -322,13 +326,14 @@ const GAMES = [
 const gs = () => st.online ? st.room?.st : st.local;
 const myIdx = () => { const s = gs(); return s ? s.players.findIndex(p => p.id === st.me.id) : -1; };
 const assist = s => !s || s.level !== 'exp';
+const netOn = () => typeof PWA === 'undefined' || PWA.online; // offline: rooms off, Create a room plays the computer
 const isHost = () => !st.online || st.room?.host === st.me.id;
 
 function render(){
   const v = st.view;
   chatPark();
   $('#app').innerHTML = v === 'lobby' ? lobbyView() : v === 'league' ? leagueView() : v === 'wait' ? waitView() : tableView();
-  bind(); extrasRender(); socialRender(); animRehide();
+  bind(); extrasRender(); socialRender(); animRehide(); if (typeof pwaRender==='function') pwaRender();
 }
 
 function lobbyView(){
@@ -355,9 +360,9 @@ function lobbyView(){
         <button class="btn pri" id="create">Create a room</button>
         <span class="small muted">or</span>
         <input id="code" maxlength="4" value="${esc(code)}" placeholder="Room code" style="max-width:150px;text-transform:uppercase" autocomplete="off" aria-label="Room code">
-        <button class="btn" id="join" ${st.db?'':'disabled'}>Join room</button>
+        <button class="btn" id="join" ${st.db&&netOn()?'':'disabled'}>Join room</button>
       </div>
-      <div class="row lobbyacts" style="margin-top:10px"><button class="btn" id="quick" ${st.db&&!st.qm?'':'disabled'}>🌐 Find players online</button><span class="small muted">${esc(st.qm || 'Join a table with other players looking for a game.')}</span></div>
+      <div class="row lobbyacts" style="margin-top:10px"><button class="btn" id="quick" ${st.db&&!st.qm&&netOn()?'':'disabled'}>🌐 Find players online</button><span class="small muted">${esc(st.qm || 'Join a table with other players looking for a game.')}</span></div>
       <p class="small muted" style="margin:8px 0 0">Playing alone? Create a room and add computer players.</p>
       <p class="err" role="alert">${esc(st.err)}</p>
       ${st.db?'':'<p class="small muted">Online rooms switch on once you are signed in to this page. Until then, Create a room starts a game against the computer.</p>'}
@@ -597,7 +602,7 @@ function saveName(){ const v = ($('#nm')?.value||'').trim().slice(0,16); if (v){
 const CODECH = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 async function createRoom(opts){ opts = opts && opts.pub ? opts : {};
   saveName(); if (!st.me.name){ st.err='Type your name first.'; return render(); }
-  if (!st.db){ st.seats = SEATS[st.game] ? Math.max(...SEATS[st.game]) : 4; return startPractice(); }
+  if (!st.db || !netOn()){ st.seats = SEATS[st.game] ? Math.max(...SEATS[st.game]) : 4; return startPractice(); }
   st.seats = SEATS[st.game] ? Math.max(...SEATS[st.game]) : 4;
   let code; for (let i=0;i<6;i++){ code = Array.from({length:4},()=>CODECH[Math.floor(Math.random()*CODECH.length)]).join(''); const s = await st.db.doc('rooms/'+code).get(); if (!s.exists || Date.now()-(s.data().ts||0) > 864e5) break; }
   const room = { code, game:st.game, variant:st.mjv, level:opts.pub?'beg':st.level, host:st.me.id, seats:SEATS[st.game]?st.seats:4, players:[meP()], status:'wait', st:null, ts:Date.now() }; if (opts.pub){ room.pub = true; room.timer = 15; }

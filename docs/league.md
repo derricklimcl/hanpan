@@ -39,7 +39,7 @@ All points come from activity. Winning, chips and skill rating never give points
 | `admins/<uid>` | any | added by hand in the Firebase console |
 | `cafes/<id>` | name, area, staff[uid], qd[weekday 0-6], qf, qt (quiet hours, Malaysia time) | admins |
 | `cafecodes/<id>` | code, prev | that café's staff (counter screen) |
-| `members/<uid>` | home, since, ext, ref | the player; `ext` is reserved for the Lezeki account id; `ref` = who invited them (set once) |
+| `regulars/<uid>` | home, since, ext, ref | the player; `ext` is reserved for the Lezeki account id; `ref` = who invited them (set once) |
 | `visits/<uid>__<day>` | uid, cafe, day, code, at | the player (one per day, day = days since 1970 in UTC+8) |
 | `plays/<uid>__<day>` | uid, cafe, day, n (≤10, +1 per write), g[games], mate, at | the player, only after a check-in that day |
 | `levelups/<uid>__<cafe>__<level>` | uid, cafe, level, pts, ext, at | the player, once per level; read by Lezeki's backend |
@@ -55,7 +55,7 @@ All points come from activity. Winning, chips and skill rating never give points
 
 ## For Lezeki later
 - `window.HP_LEAGUE.summary()` returns `{home, ext, points, cafes, levels, items[]}` for the signed-in player. This is a score, not a balance.
-- Link a player by writing `members/<uid>.ext` from a trusted backend. The game cannot change it.
+- Link a player by writing `regulars/<uid>.ext` from a trusted backend. The game cannot change it.
 - When Lezeki issues points at the till, Hanpan should read them from Lezeki and stop counting its own.
 
 ## Setup

@@ -37,6 +37,9 @@ input{min-height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--l
 .wrap{max-width:1240px;margin:0 auto;padding:clamp(16px,3vw,32px) max(4vw,14px)}
 .muted{color:var(--mute)}.small{font-size:13px}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+/* installed app: no pull-to-refresh bounce, no double-tap zoom, no grey tap flash */
+html{-webkit-tap-highlight-color:transparent}button,.card,.tile{touch-action:manipulation}
+@media (display-mode: standalone){html,body{overscroll-behavior-y:none}body{padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}}
 .panel{background:rgba(0,0,0,.22);border:1px solid var(--line);border-radius:16px;padding:18px}
 /* lobby */
 .hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px;align-items:center}
@@ -226,7 +229,7 @@ body:has(#tbar:not([hidden])) .wrap{padding-top:34px}
 .flycard{box-shadow:0 8px 24px rgba(0,0,0,.45)}
 .card .art.jk{background:none}.card .art.jk svg{display:block;width:100%;height:100%}
 </style>
-<link rel="manifest" href="manifest.json"><link rel="icon" href="icon.svg"><meta name="theme-color" content="#1d2f4a"><meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.json"><link rel="icon" href="icon.svg"><link rel="apple-touch-icon" href="apple-touch-icon.png"><meta name="theme-color" content="#1d2f4a"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Hanpan"><meta name="apple-mobile-web-app-status-bar-style" content="black">
 </head>
 <body>
 <div id="app"><div class="wrap"><h1>Hanpan</h1><p class="muted">Setting up the table…</p></div></div>
@@ -2611,6 +2614,94 @@ function guideRender(){
 function guideKey(e){ if (!st.guide) return; if (e.key==='Escape'){ st.guide=null; guideRender(); } else if (e.key==='ArrowRight'){ st.guide.i++; guideRender(); } else if (e.key==='ArrowLeft'){ st.guide.i--; guideRender(); } }
 const guideGame = () => st.view==='game' ? (gs()?.game || st.game) : st.view==='wait' ? (st.room?.game || st.game) : st.game;
 
+// ----- phone app feel: install to home screen, offline play, turn / friend alerts -----
+// Runs inside the app script (uses st, gs, myIdx, deciders, GAMES, toast, render, ls, $, esc).
+const PWA = {
+  sw: null, prompt: null, online: navigator.onLine !== false,
+  standalone: matchMedia('(display-mode: standalone)').matches || navigator.standalone === true,
+  ios: /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1),
+  alerts: ls('hp-alerts') === '1', seenTurn: '', seenFr: new Set(), seenJoin: '', hidden: false,
+};
+if ('serviceWorker' in navigator && window.HP_STANDALONE && (location.protocol === 'https:' || location.hostname === 'localhost')){
+  navigator.serviceWorker.register('sw.js').then(r => { PWA.sw = r; }).catch(e => console.warn('service worker', e));
+}
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); PWA.prompt = e; pwaRender(); });
+window.addEventListener('appinstalled', () => { PWA.prompt = null; PWA.standalone = true; toast('Hanpan is on your home screen 🎉'); pwaRender(); });
+function pwaNet(on){
+  if (PWA.online === on) return; PWA.online = on;
+  toast(on ? 'Back online' : 'You are offline. Create a room to play the computer.');
+  if (st.view === 'lobby') render(); else pwaRender();
+}
+window.addEventListener('online', () => pwaNet(true));
+window.addEventListener('offline', () => pwaNet(false));
+
+const pwaCanNotify = () => 'Notification' in window;
+async function pwaAlertsToggle(){
+  if (PWA.alerts){ PWA.alerts = false; ls('hp-alerts', '0'); return pwaRender(); }
+  if (!pwaCanNotify()){ toast(PWA.ios && !PWA.standalone ? 'On iPhone, add Hanpan to your home screen first, then turn on alerts.' : 'This browser cannot show alerts.'); return; }
+  let p = Notification.permission;
+  if (p === 'default'){ try { p = await Notification.requestPermission(); } catch(e){} }
+  if (p !== 'granted'){ toast('Alerts are blocked. Allow notifications for this site in your browser settings.'); return pwaRender(); }
+  PWA.alerts = true; ls('hp-alerts', '1'); pwaNotify('Alerts are on', 'We will tell you when it is your turn or a friend wants to play.', 'hp-test', true); pwaRender();
+}
+async function pwaNotify(title, body, tag, force){
+  if (!force && (!PWA.alerts || !document.hidden)) return;
+  try { navigator.setAppBadge && navigator.setAppBadge(1); } catch(e){}
+  if (!pwaCanNotify() || Notification.permission !== 'granted') return;
+  const opt = { body, tag, renotify: true, icon: 'icon-192.png', badge: 'icon-192.png', vibrate: [120, 60, 120], data: { url: location.href } };
+  try { const r = PWA.sw || await navigator.serviceWorker?.getRegistration(); if (r){ await r.showNotification(title, opt); return; } } catch(e){}
+  try { new Notification(title, opt); } catch(e){}
+}
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden){ try { navigator.clearAppBadge && navigator.clearAppBadge(); } catch(e){}
+    PWA.sw?.getNotifications?.().then(ns => ns.forEach(n => n.close())).catch(()=>{}); }
+});
+const pwaGameName = g => (GAMES.find(x => x.id === g) || {}).name || 'Hanpan';
+// watch for: my turn, incoming friend requests, players joining my room
+function pwaWatch(){
+  const s = st.view === 'game' ? gs() : null;
+  if (s && st.online){
+    const me = myIdx(); const mine = me >= 0 && deciders(s).includes(me);
+    const key = mine ? (st.code + ':' + (s.rid || '') + ':' + (s.seq ?? '') + ':' + s.turn + ':' + s.phase) : '';
+    if (mine && key !== PWA.seenTurn){
+      PWA.seenTurn = key;
+      if (document.hidden) pwaNotify(s.game === 'cpoker' ? 'Set your hands' : 'Your turn', pwaGameName(s.game) + ' · room ' + st.code, 'hp-turn');
+      else if (s.players.filter(p => !p.bot).length > 1) try { navigator.vibrate && navigator.vibrate(60); } catch(e){}
+    }
+    if (!mine) PWA.seenTurn = '';
+  }
+  if (st.view === 'wait' && st.room && st.room.host === st.me.id){
+    const humans = st.room.players.filter(p => !p.bot && p.id !== st.me.id);
+    const k = st.code + ':' + humans.length;
+    if (PWA.seenJoin.startsWith(st.code + ':') && humans.length > +PWA.seenJoin.split(':')[1])
+      pwaNotify(humans.at(-1).name + ' joined your room', pwaGameName(st.room.game) + ' · room ' + st.code + '. Tap to start.', 'hp-join');
+    PWA.seenJoin = k;
+  } else PWA.seenJoin = '';
+  const inc = (st.fq && st.fq.inc) || [];
+  inc.forEach(r => { if (!PWA.seenFr.has(r.id)){ PWA.seenFr.add(r.id); if (PWA.frReady) pwaNotify('Friend request', (r.fn || 'Someone') + ' wants to be friends on Hanpan.', 'hp-fr-' + r.id); } });
+  if (st.db && st.fqSub && !PWA.frReady) setTimeout(() => { PWA.frReady = true; }, 4000); // skip requests already waiting at start
+}
+setInterval(pwaWatch, 1000);
+
+// lobby card: install button + alerts switch + offline note
+function pwaHTML(){
+  const inst = PWA.standalone ? '' : PWA.prompt ? `<button class="btn gold" id="pwainst">📲 Install app</button>`
+    : PWA.ios ? `<span class="small muted">📲 To install: tap <b>Share</b> <span aria-hidden="true">⎋</span> then <b>Add to Home Screen</b>.</span>` : '';
+  const al = `<button class="btn" id="pwaalert" aria-pressed="${PWA.alerts}">${PWA.alerts ? '🔔 Alerts on' : '🔕 Turn alerts'}</button>`;
+  const off = PWA.online ? '' : `<p class="small" style="margin:6px 0 0;color:var(--gold)">You are offline. Create a room to play against the computer; online rooms come back when you reconnect.</p>`;
+  return `<div id="pwacard" class="row" style="margin-top:12px">${inst}${al}<span class="small muted" style="flex:1 1 180px">${PWA.alerts ? 'We alert you when it is your turn or a friend wants to play, while Hanpan is open or in the background.' : 'Get a buzz when it is your turn.'}</span></div>${off}`;
+}
+function pwaRender(){
+  const old = $('#pwacard'); if (old){ if (old.nextElementSibling?.dataset?.pwa) old.nextElementSibling.remove(); old.remove(); }
+  if (st.view !== 'lobby') return;
+  const at = document.querySelector('.lobbyacts'); if (!at) return;
+  const t = document.createElement('template'); t.innerHTML = pwaHTML();
+  const nodes = [...t.content.children]; nodes.slice(1).forEach(n => n.dataset.pwa = '1');
+  at.before(...nodes);
+  $('#pwainst')?.addEventListener('click', async () => { const p = PWA.prompt; if (!p) return; PWA.prompt = null; p.prompt(); try { await p.userChoice; } catch(e){} pwaRender(); });
+  $('#pwaalert')?.addEventListener('click', pwaAlertsToggle);
+}
+
 // QR Code Generator for JavaScript, Copyright (c) 2009 Kazuhiko Arase, MIT license (qrcode-generator 2.0.4)
 var qrcode=(function(){var qrcode2=function(typeNumber,errorCorrectionLevel){var PAD0=236,PAD1=17,_typeNumber=typeNumber,_errorCorrectionLevel=QRErrorCorrectionLevel[errorCorrectionLevel],_modules=null,_moduleCount=0,_dataCache=null,_dataList=[],_this={},makeImpl=function(test,maskPattern){_moduleCount=_typeNumber*4+17,_modules=(function(moduleCount){for(var modules=new Array(moduleCount),row=0;row<moduleCount;row+=1){modules[row]=new Array(moduleCount);for(var col=0;col<moduleCount;col+=1)modules[row][col]=null}return modules})(_moduleCount),setupPositionProbePattern(0,0),setupPositionProbePattern(_moduleCount-7,0),setupPositionProbePattern(0,_moduleCount-7),setupPositionAdjustPattern(),setupTimingPattern(),setupTypeInfo(test,maskPattern),_typeNumber>=7&&setupTypeNumber(test),_dataCache==null&&(_dataCache=createData(_typeNumber,_errorCorrectionLevel,_dataList)),mapData(_dataCache,maskPattern)},setupPositionProbePattern=function(row,col){for(var r=-1;r<=7;r+=1)if(!(row+r<=-1||_moduleCount<=row+r))for(var c=-1;c<=7;c+=1)col+c<=-1||_moduleCount<=col+c||(0<=r&&r<=6&&(c==0||c==6)||0<=c&&c<=6&&(r==0||r==6)||2<=r&&r<=4&&2<=c&&c<=4?_modules[row+r][col+c]=!0:_modules[row+r][col+c]=!1)},getBestMaskPattern=function(){for(var minLostPoint=0,pattern=0,i=0;i<8;i+=1){makeImpl(!0,i);var lostPoint=QRUtil.getLostPoint(_this);(i==0||minLostPoint>lostPoint)&&(minLostPoint=lostPoint,pattern=i)}return pattern},setupTimingPattern=function(){for(var r=8;r<_moduleCount-8;r+=1)_modules[r][6]==null&&(_modules[r][6]=r%2==0);for(var c=8;c<_moduleCount-8;c+=1)_modules[6][c]==null&&(_modules[6][c]=c%2==0)},setupPositionAdjustPattern=function(){for(var pos=QRUtil.getPatternPosition(_typeNumber),i=0;i<pos.length;i+=1)for(var j=0;j<pos.length;j+=1){var row=pos[i],col=pos[j];if(_modules[row][col]==null)for(var r=-2;r<=2;r+=1)for(var c=-2;c<=2;c+=1)r==-2||r==2||c==-2||c==2||r==0&&c==0?_modules[row+r][col+c]=!0:_modules[row+r][col+c]=!1}},setupTypeNumber=function(test){for(var bits=QRUtil.getBCHTypeNumber(_typeNumber),i=0;i<18;i+=1){var mod=!test&&(bits>>i&1)==1;_modules[Math.floor(i/3)][i%3+_moduleCount-8-3]=mod}for(var i=0;i<18;i+=1){var mod=!test&&(bits>>i&1)==1;_modules[i%3+_moduleCount-8-3][Math.floor(i/3)]=mod}},setupTypeInfo=function(test,maskPattern){for(var data=_errorCorrectionLevel<<3|maskPattern,bits=QRUtil.getBCHTypeInfo(data),i=0;i<15;i+=1){var mod=!test&&(bits>>i&1)==1;i<6?_modules[i][8]=mod:i<8?_modules[i+1][8]=mod:_modules[_moduleCount-15+i][8]=mod}for(var i=0;i<15;i+=1){var mod=!test&&(bits>>i&1)==1;i<8?_modules[8][_moduleCount-i-1]=mod:i<9?_modules[8][15-i-1+1]=mod:_modules[8][15-i-1]=mod}_modules[_moduleCount-8][8]=!test},mapData=function(data,maskPattern){for(var inc=-1,row=_moduleCount-1,bitIndex=7,byteIndex=0,maskFunc=QRUtil.getMaskFunction(maskPattern),col=_moduleCount-1;col>0;col-=2)for(col==6&&(col-=1);;){for(var c=0;c<2;c+=1)if(_modules[row][col-c]==null){var dark=!1;byteIndex<data.length&&(dark=(data[byteIndex]>>>bitIndex&1)==1);var mask=maskFunc(row,col-c);mask&&(dark=!dark),_modules[row][col-c]=dark,bitIndex-=1,bitIndex==-1&&(byteIndex+=1,bitIndex=7)}if(row+=inc,row<0||_moduleCount<=row){row-=inc,inc=-inc;break}}},createBytes=function(buffer,rsBlocks){for(var offset=0,maxDcCount=0,maxEcCount=0,dcdata=new Array(rsBlocks.length),ecdata=new Array(rsBlocks.length),r=0;r<rsBlocks.length;r+=1){var dcCount=rsBlocks[r].dataCount,ecCount=rsBlocks[r].totalCount-dcCount;maxDcCount=Math.max(maxDcCount,dcCount),maxEcCount=Math.max(maxEcCount,ecCount),dcdata[r]=new Array(dcCount);for(var i=0;i<dcdata[r].length;i+=1)dcdata[r][i]=255&buffer.getBuffer()[i+offset];offset+=dcCount;var rsPoly=QRUtil.getErrorCorrectPolynomial(ecCount),rawPoly=qrPolynomial(dcdata[r],rsPoly.getLength()-1),modPoly=rawPoly.mod(rsPoly);ecdata[r]=new Array(rsPoly.getLength()-1);for(var i=0;i<ecdata[r].length;i+=1){var modIndex=i+modPoly.getLength()-ecdata[r].length;ecdata[r][i]=modIndex>=0?modPoly.getAt(modIndex):0}}for(var totalCodeCount=0,i=0;i<rsBlocks.length;i+=1)totalCodeCount+=rsBlocks[i].totalCount;for(var data=new Array(totalCodeCount),index=0,i=0;i<maxDcCount;i+=1)for(var r=0;r<rsBlocks.length;r+=1)i<dcdata[r].length&&(data[index]=dcdata[r][i],index+=1);for(var i=0;i<maxEcCount;i+=1)for(var r=0;r<rsBlocks.length;r+=1)i<ecdata[r].length&&(data[index]=ecdata[r][i],index+=1);return data},createData=function(typeNumber2,errorCorrectionLevel2,dataList){for(var rsBlocks=QRRSBlock.getRSBlocks(typeNumber2,errorCorrectionLevel2),buffer=qrBitBuffer(),i=0;i<dataList.length;i+=1){var data=dataList[i];buffer.put(data.getMode(),4),buffer.put(data.getLength(),QRUtil.getLengthInBits(data.getMode(),typeNumber2)),data.write(buffer)}for(var totalDataCount=0,i=0;i<rsBlocks.length;i+=1)totalDataCount+=rsBlocks[i].dataCount;if(buffer.getLengthInBits()>totalDataCount*8)throw"code length overflow. ("+buffer.getLengthInBits()+">"+totalDataCount*8+")";for(buffer.getLengthInBits()+4<=totalDataCount*8&&buffer.put(0,4);buffer.getLengthInBits()%8!=0;)buffer.putBit(!1);for(;!(buffer.getLengthInBits()>=totalDataCount*8||(buffer.put(PAD0,8),buffer.getLengthInBits()>=totalDataCount*8));)buffer.put(PAD1,8);return createBytes(buffer,rsBlocks)};_this.addData=function(data,mode){mode=mode||"Byte";var newData=null;switch(mode){case"Numeric":newData=qrNumber(data);break;case"Alphanumeric":newData=qrAlphaNum(data);break;case"Byte":newData=qr8BitByte(data);break;case"Kanji":newData=qrKanji(data);break;default:throw"mode:"+mode}_dataList.push(newData),_dataCache=null},_this.isDark=function(row,col){if(row<0||_moduleCount<=row||col<0||_moduleCount<=col)throw row+","+col;return _modules[row][col]},_this.getModuleCount=function(){return _moduleCount},_this.make=function(){if(_typeNumber<1){for(var typeNumber2=1;typeNumber2<40;typeNumber2++){for(var rsBlocks=QRRSBlock.getRSBlocks(typeNumber2,_errorCorrectionLevel),buffer=qrBitBuffer(),i=0;i<_dataList.length;i++){var data=_dataList[i];buffer.put(data.getMode(),4),buffer.put(data.getLength(),QRUtil.getLengthInBits(data.getMode(),typeNumber2)),data.write(buffer)}for(var totalDataCount=0,i=0;i<rsBlocks.length;i++)totalDataCount+=rsBlocks[i].dataCount;if(buffer.getLengthInBits()<=totalDataCount*8)break}_typeNumber=typeNumber2}makeImpl(!1,getBestMaskPattern())},_this.createTableTag=function(cellSize,margin){cellSize=cellSize||2,margin=typeof margin>"u"?cellSize*4:margin;var qrHtml="";qrHtml+='<table style="',qrHtml+=" border-width: 0px; border-style: none;",qrHtml+=" border-collapse: collapse;",qrHtml+=" padding: 0px; margin: "+margin+"px;",qrHtml+='">',qrHtml+="<tbody>";for(var r=0;r<_this.getModuleCount();r+=1){qrHtml+="<tr>";for(var c=0;c<_this.getModuleCount();c+=1)qrHtml+='<td style="',qrHtml+=" border-width: 0px; border-style: none;",qrHtml+=" border-collapse: collapse;",qrHtml+=" padding: 0px; margin: 0px;",qrHtml+=" width: "+cellSize+"px;",qrHtml+=" height: "+cellSize+"px;",qrHtml+=" background-color: ",qrHtml+=_this.isDark(r,c)?"#000000":"#ffffff",qrHtml+=";",qrHtml+='"/>';qrHtml+="</tr>"}return qrHtml+="</tbody>",qrHtml+="</table>",qrHtml},_this.createSvgTag=function(cellSize,margin,alt,title){var opts={};typeof arguments[0]=="object"&&(opts=arguments[0],cellSize=opts.cellSize,margin=opts.margin,alt=opts.alt,title=opts.title),cellSize=cellSize||2,margin=typeof margin>"u"?cellSize*4:margin,alt=typeof alt=="string"?{text:alt}:alt||{},alt.text=alt.text||null,alt.id=alt.text?alt.id||"qrcode-description":null,title=typeof title=="string"?{text:title}:title||{},title.text=title.text||null,title.id=title.text?title.id||"qrcode-title":null;var size=_this.getModuleCount()*cellSize+margin*2,c,mc,r,mr,qrSvg="",rect;for(rect="l"+cellSize+",0 0,"+cellSize+" -"+cellSize+",0 0,-"+cellSize+"z ",qrSvg+='<svg version="1.1" xmlns="http://www.w3.org/2000/svg"',qrSvg+=opts.scalable?"":' width="'+size+'px" height="'+size+'px"',qrSvg+=' viewBox="0 0 '+size+" "+size+'" ',qrSvg+=' preserveAspectRatio="xMinYMin meet"',qrSvg+=title.text||alt.text?' role="img" aria-labelledby="'+escapeXml([title.id,alt.id].join(" ").trim())+'"':"",qrSvg+=">",qrSvg+=title.text?'<title id="'+escapeXml(title.id)+'">'+escapeXml(title.text)+"</title>":"",qrSvg+=alt.text?'<description id="'+escapeXml(alt.id)+'">'+escapeXml(alt.text)+"</description>":"",qrSvg+='<rect width="100%" height="100%" fill="white" cx="0" cy="0"/>',qrSvg+='<path d="',r=0;r<_this.getModuleCount();r+=1)for(mr=r*cellSize+margin,c=0;c<_this.getModuleCount();c+=1)_this.isDark(r,c)&&(mc=c*cellSize+margin,qrSvg+="M"+mc+","+mr+rect);return qrSvg+='" stroke="transparent" fill="black"/>',qrSvg+="</svg>",qrSvg},_this.createDataURL=function(cellSize,margin){cellSize=cellSize||2,margin=typeof margin>"u"?cellSize*4:margin;var size=_this.getModuleCount()*cellSize+margin*2,min=margin,max=size-margin;return createDataURL(size,size,function(x,y){if(min<=x&&x<max&&min<=y&&y<max){var c=Math.floor((x-min)/cellSize),r=Math.floor((y-min)/cellSize);return _this.isDark(r,c)?0:1}else return 1})},_this.createImgTag=function(cellSize,margin,alt){cellSize=cellSize||2,margin=typeof margin>"u"?cellSize*4:margin;var size=_this.getModuleCount()*cellSize+margin*2,img="";return img+="<img",img+=' src="',img+=_this.createDataURL(cellSize,margin),img+='"',img+=' width="',img+=size,img+='"',img+=' height="',img+=size,img+='"',alt&&(img+=' alt="',img+=escapeXml(alt),img+='"'),img+="/>",img};var escapeXml=function(s){for(var escaped="",i=0;i<s.length;i+=1){var c=s.charAt(i);switch(c){case"<":escaped+="&lt;";break;case">":escaped+="&gt;";break;case"&":escaped+="&amp;";break;case'"':escaped+="&quot;";break;default:escaped+=c;break}}return escaped},_createHalfASCII=function(margin){var cellSize=1;margin=typeof margin>"u"?cellSize*2:margin;var size=_this.getModuleCount()*cellSize+margin*2,min=margin,max=size-margin,y,x,r1,r2,p,blocks={"\u2588\u2588":"\u2588","\u2588 ":"\u2580"," \u2588":"\u2584","  ":" "},blocksLastLineNoMargin={"\u2588\u2588":"\u2580","\u2588 ":"\u2580"," \u2588":" ","  ":" "},ascii="";for(y=0;y<size;y+=2){for(r1=Math.floor((y-min)/cellSize),r2=Math.floor((y+1-min)/cellSize),x=0;x<size;x+=1)p="\u2588",min<=x&&x<max&&min<=y&&y<max&&_this.isDark(r1,Math.floor((x-min)/cellSize))&&(p=" "),min<=x&&x<max&&min<=y+1&&y+1<max&&_this.isDark(r2,Math.floor((x-min)/cellSize))?p+=" ":p+="\u2588",ascii+=margin<1&&y+1>=max?blocksLastLineNoMargin[p]:blocks[p];ascii+=`
 `}return size%2&&margin>0?ascii.substring(0,ascii.length-size-1)+Array(size+1).join("\u2580"):ascii.substring(0,ascii.length-1)};return _this.createASCII=function(cellSize,margin){if(cellSize=cellSize||1,cellSize<2)return _createHalfASCII(margin);cellSize-=1,margin=typeof margin>"u"?cellSize*2:margin;var size=_this.getModuleCount()*cellSize+margin*2,min=margin,max=size-margin,y,x,r,p,white=Array(cellSize+1).join("\u2588\u2588"),black=Array(cellSize+1).join("  "),ascii="",line="";for(y=0;y<size;y+=1){for(r=Math.floor((y-min)/cellSize),line="",x=0;x<size;x+=1)p=1,min<=x&&x<max&&min<=y&&y<max&&_this.isDark(r,Math.floor((x-min)/cellSize))&&(p=0),line+=p?white:black;for(r=0;r<cellSize;r+=1)ascii+=line+`
@@ -2626,7 +2717,7 @@ var qrcode=(function(){var qrcode2=function(typeNumber,errorCorrectionLevel){var
 // Data (plain Firestore fields so the security rules can check them):
 //  cafes/<id>      {name, area, staff:[uid], qd:[weekday 0-6], qf, qt (quiet hours, Malaysia time), t}
 //  cafecodes/<id>  {code, prev, t}           rotating check-in code; only staff can read it
-//  members/<uid>   {home, since, ext, t}     your café; ext = Lezeki account id (for "Sign in with Lezeki" later)
+//  regulars/<uid>  {home, since, ext, t}     your café; ext = Lezeki account id (for "Sign in with Lezeki" later)
 //  visits/<uid>__<day>  {uid, cafe, day, code, at}   one check-in per day; day = days since 1970 in Malaysia time
 //  plays/<uid>__<day>   {uid, cafe, day, n, g:[games], mate, at}  rounds played that day at the café you checked in to
 //  levelups/<uid>__<cafe>__<level>  {uid, cafe, level, pts, ext, at}  "player reached level N at café Y", for Lezeki to act on
@@ -2770,7 +2861,7 @@ function leagueInit(){
   st.lg.url = location.origin + location.pathname;
   if (ci || ref){ history.replaceState(null, '', location.pathname + location.hash); }
   st.db.collection('cafes').onSnapshot(q => { st.lg.cafes = q.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => String(a.name).localeCompare(b.name)); lgRefresh(); }, () => {});
-  st.db.collection('members').onSnapshot(q => { st.lg.members = q.docs.map(d => ({ id: d.id, ...d.data() })); st.lg.member = st.lg.members.find(m => m.id === st.uid) || null; st.lg.loaded = true; lgRefCheck(); lgRefresh(); }, () => {});
+  st.db.collection('regulars').onSnapshot(q => { st.lg.members = q.docs.map(d => ({ id: d.id, ...d.data() })); st.lg.member = st.lg.members.find(m => m.id === st.uid) || null; st.lg.loaded = true; lgRefCheck(); lgRefresh(); }, () => {});
   if (st.uid){
     st.db.collection('visits').where('uid', '==', st.uid).onSnapshot(q => { st.lg.visits = q.docs.map(d => d.data()); lgRefresh(); lgLevelUps(); }, () => {});
     st.db.collection('plays').where('uid', '==', st.uid).onSnapshot(q => { st.lg.plays = q.docs.map(d => d.data()); lgRefresh(); lgLevelUps(); }, () => {});
@@ -2795,7 +2886,7 @@ async function lgJoin(cafe){
   }
   st.lg.busy = true; render();
   try {
-    await st.db.doc('members/' + st.uid).set(m ? { home: cafe, since: Date.now(), ext: m.ext || null, ref: m.ref || null } : lgNewMember(cafe));
+    await st.db.doc('regulars/' + st.uid).set(m ? { home: cafe, since: Date.now(), ext: m.ext || null, ref: m.ref || null } : lgNewMember(cafe));
     lgSay(`${lgCafe(cafe).name} is now your café.`);
   } catch (e){ lgSay('Could not save your café. Try again.', true); }
 }
@@ -2808,7 +2899,7 @@ async function lgCheckin(cafe, code){
   if (st.lg.visits.some(v => v.day === day)) return lgSay('You already checked in today. Come back tomorrow!');
   st.lg.busy = true; render();
   try {
-    if (!st.lg.member) await st.db.doc('members/' + st.uid).set(lgNewMember(cafe));
+    if (!st.lg.member) await st.db.doc('regulars/' + st.uid).set(lgNewMember(cafe));
     await st.db.doc('visits/' + st.uid + '__' + day).set({ uid: st.uid, cafe, day, code, at: Date.now() });
     const c = lgCafe(cafe); const n = lgQuiet(c, Date.now()) ? LG_VISIT * 2 : LG_VISIT;
     st.lg.ci = null; lgSay(`Checked in at ${c.name}. +${n} Club Points${n > LG_VISIT ? ' (quiet-hour double)' : ''}.`);
@@ -3062,13 +3153,14 @@ function leagueBind(on){
 const gs = () => st.online ? st.room?.st : st.local;
 const myIdx = () => { const s = gs(); return s ? s.players.findIndex(p => p.id === st.me.id) : -1; };
 const assist = s => !s || s.level !== 'exp';
+const netOn = () => typeof PWA === 'undefined' || PWA.online; // offline: rooms off, Create a room plays the computer
 const isHost = () => !st.online || st.room?.host === st.me.id;
 
 function render(){
   const v = st.view;
   chatPark();
   $('#app').innerHTML = v === 'lobby' ? lobbyView() : v === 'league' ? leagueView() : v === 'wait' ? waitView() : tableView();
-  bind(); extrasRender(); socialRender(); animRehide();
+  bind(); extrasRender(); socialRender(); animRehide(); if (typeof pwaRender==='function') pwaRender();
 }
 
 function lobbyView(){
@@ -3095,9 +3187,9 @@ function lobbyView(){
         <button class="btn pri" id="create">Create a room</button>
         <span class="small muted">or</span>
         <input id="code" maxlength="4" value="${esc(code)}" placeholder="Room code" style="max-width:150px;text-transform:uppercase" autocomplete="off" aria-label="Room code">
-        <button class="btn" id="join" ${st.db?'':'disabled'}>Join room</button>
+        <button class="btn" id="join" ${st.db&&netOn()?'':'disabled'}>Join room</button>
       </div>
-      <div class="row lobbyacts" style="margin-top:10px"><button class="btn" id="quick" ${st.db&&!st.qm?'':'disabled'}>🌐 Find players online</button><span class="small muted">${esc(st.qm || 'Join a table with other players looking for a game.')}</span></div>
+      <div class="row lobbyacts" style="margin-top:10px"><button class="btn" id="quick" ${st.db&&!st.qm&&netOn()?'':'disabled'}>🌐 Find players online</button><span class="small muted">${esc(st.qm || 'Join a table with other players looking for a game.')}</span></div>
       <p class="small muted" style="margin:8px 0 0">Playing alone? Create a room and add computer players.</p>
       <p class="err" role="alert">${esc(st.err)}</p>
       ${st.db?'':'<p class="small muted">Online rooms switch on once you are signed in to this page. Until then, Create a room starts a game against the computer.</p>'}
@@ -3676,7 +3768,7 @@ function saveName(){ const v = ($('#nm')?.value||'').trim().slice(0,16); if (v){
 const CODECH = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 async function createRoom(opts){ opts = opts && opts.pub ? opts : {};
   saveName(); if (!st.me.name){ st.err='Type your name first.'; return render(); }
-  if (!st.db){ st.seats = SEATS[st.game] ? Math.max(...SEATS[st.game]) : 4; return startPractice(); }
+  if (!st.db || !netOn()){ st.seats = SEATS[st.game] ? Math.max(...SEATS[st.game]) : 4; return startPractice(); }
   st.seats = SEATS[st.game] ? Math.max(...SEATS[st.game]) : 4;
   let code; for (let i=0;i<6;i++){ code = Array.from({length:4},()=>CODECH[Math.floor(Math.random()*CODECH.length)]).join(''); const s = await st.db.doc('rooms/'+code).get(); if (!s.exists || Date.now()-(s.data().ts||0) > 864e5) break; }
   const room = { code, game:st.game, variant:st.mjv, level:opts.pub?'beg':st.level, host:st.me.id, seats:SEATS[st.game]?st.seats:4, players:[meP()], status:'wait', st:null, ts:Date.now() }; if (opts.pub){ room.pub = true; room.timer = 15; }
