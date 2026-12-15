@@ -42,8 +42,8 @@ function rkView(s){
   return `<div class="wrap">
    <div class="top"><h2>Tile Rummy${st.online?` · room <span style="color:var(--gold)">${esc(st.code)}</span>`:' · practice'}</h2>
      <div class="row"><span class="small muted">Round ${s.round} · ${s.pool.length} in the pool</span><button class="btn" id="leave">Leave</button></div></div>
-   <div class="opps">${order.map(seat).join('')}</div>
-   <div class="rktable" aria-label="Table">${table.map(setBox).join('') || '<span class="muted">No sets on the table yet.</span>'}${d&&sel.size?'<button class="btn rknew" data-rkdrop="new">New set</button>':''}</div>
+   <div class="ptable t-rk"><div class="opps">${order.map(seat).join('')}</div>
+   <div class="rktable" aria-label="Table">${table.map(setBox).join('') || '<span class="muted">No sets on the table yet.</span>'}${d&&sel.size?'<button class="btn rknew" data-rkdrop="new">New set</button>':''}</div></div>
    <div class="status" role="status">${status}</div>
    ${me>=0?`<div class="rack ${myTurn?'on':''}" aria-label="Your rack">${rack.map(id=>rkTile(id,{btn:!!d, sel:sel.has(id)})).join('') || '<span class="muted">Empty</span>'}</div>
    ${d?`<div class="row" style="margin-top:12px">

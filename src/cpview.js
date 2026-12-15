@@ -23,7 +23,7 @@ function cpView(s){
   const waiting = s.players.map((p,i)=>i).filter(i=>!s.sets[i]);
   const seat = i => `<div class="seat ${!s.sets[i]&&!over?'on':''}"><h3><span class="nmav">${pAv(s.players[i])}${esc(s.players[i].name)}${s.players[i].bot?' <span class="small muted">(computer)</span>':''}</span><span class="chips">${s.chips[i]>0?'+':''}${s.chips[i]}</span></h3>
      <div class="small muted">${over ? '' : s.sets[i] ? '<span class="pass" style="background:#2f6b4f;color:#fff">hands set</span>' : 'arranging…'}</div>
-     ${over ? cpRowsHTML(s.sets[i], true) : `<div class="backs">${Array.from({length:13},()=>backHTML()).join('')}</div>`}
+     ${over ? cpRowsHTML(s.sets[i], true) : `<div class="backs">${Array.from({length:13},()=>pbackHTML()).join('')}</div>`}
      ${st.online && isHost() && !s.players[i].bot && !over && !s.sets[i] ? `<button class="btn small" data-botify="${i}" style="min-height:32px;margin-top:6px">Let computer play for them</button>`:''}</div>`;
   let mine = '';
   if (me>=0 && (mySet || (d && d.sent))){
@@ -49,7 +49,7 @@ function cpView(s){
   return `<div class="wrap">
    <div class="top"><h2>Chinese Poker${st.online?` · room <span style="color:var(--gold)">${esc(st.code)}</span>`:' · practice'}</h2>
      <div class="row"><span class="small muted">Round ${s.round}</span><button class="btn" id="leave">Leave</button></div></div>
-   <div class="opps">${order.map(seat).join('')}</div>
+   <div class="ptable t-cp"><div class="opps">${order.map(seat).join('')}</div></div>
    <div class="me">
      <div class="cpme">${mine}</div>
      <div class="panel">
