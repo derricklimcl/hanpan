@@ -1,0 +1,13 @@
+# Cloudflare Worker for "Sign in with Lezeki". Deploy: npx wrangler deploy (from this folder),
+# or paste lezeki.js into a new Worker in the Cloudflare dashboard. See worker/README.md.
+name = "hanpan-lezeki"
+main = "lezeki.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+LEZEKI_ISSUER = "https://lezeki-wallet.vercel.app"
+LEZEKI_CLIENT_ID = "PASTE_CLIENT_ID_FROM_LEZEKI"
+REDIRECT_URI = "https://derricklimcl.github.io/hanpan/auth/lezeki/"
+ALLOWED_ORIGINS = "https://derricklimcl.github.io"
+FIREBASE_PROJECT_ID = "hanpan-85009"
+# FIREBASE_SERVICE_ACCOUNT is an encrypted secret: npx wrangler secret put FIREBASE_SERVICE_ACCOUNT
