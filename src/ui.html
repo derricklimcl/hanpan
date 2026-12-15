@@ -217,6 +217,46 @@ body:has(#tbar:not([hidden])) .wrap{padding-top:34px}
 .lbf{gap:6px;margin:0 0 8px}.lbf .btn{min-height:32px;font-size:13px}.ratenote{margin:6px 0 0}.ratenote b{color:var(--gold)}
 .flycard{box-shadow:0 8px 24px rgba(0,0,0,.45)}
 .card .art.jk{background:none}.card .art.jk svg{display:block;width:100%;height:100%}
+/* ===== design pass: one table look for every game =====
+   Every game sits on the same wood-rimmed felt table. Opponents sit on mats along the far edge,
+   your cards or tiles rest on a wooden ledge in front of you. Felt colour lives in --tf1/--tf2. */
+:root{--tf1:#2c7a59;--tf2:#164a37;--rim1:#7a4e2c;--rim2:#3e2614;--ledge1:#8a5a33;--ledge2:#5e3a1e;--ledge3:#3e2614;
+ --grain:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='.35'/%3E%3C/svg%3E")}
+:root[data-felt=indigo]{--tf1:#2e4a78;--tf2:#172743}
+:root[data-felt=oxblood]{--tf1:#7a2a2e;--tf2:#3f1216}
+.ptable,.mtable,.gpic{background:var(--grain),radial-gradient(ellipse at 50% 38%,var(--tf1),var(--tf2) 78%)}
+.ptable{position:relative;margin:4px 0 14px;padding:16px 16px 18px;border-radius:26px;box-shadow:inset 0 0 0 10px var(--rim1),inset 0 0 0 12px var(--rim2),inset 0 14px 26px rgba(0,0,0,.35),0 18px 40px rgba(0,0,0,.45)}
+.ptable::after{content:"";position:absolute;inset:12px;border-radius:16px;pointer-events:none;box-shadow:inset 0 1px 0 rgba(255,255,255,.08)}
+.ptable .opps{padding:6px 6px 0}
+.ptable .seat{background:rgba(0,0,0,.24);border:2px solid rgba(255,255,255,.06);box-shadow:0 2px 0 rgba(0,0,0,.2)}
+.ptable .seat.on{border-color:var(--gold);box-shadow:0 0 0 3px rgba(226,176,74,.25),0 2px 0 rgba(0,0,0,.2)}
+.ptable .felt,.ptable .rktable{background:none;border:0;box-shadow:none;margin:10px 6px 0;border-radius:18px;outline:2px solid rgba(255,255,255,.10);outline-offset:-2px}
+.ptable .felt{min-height:190px}
+.ptable.t-cp{padding-bottom:12px}
+.mtable{box-shadow:inset 0 0 0 1.4cqw var(--rim1),inset 0 0 0 1.8cqw var(--rim2),inset 0 3cqw 5cqw rgba(0,0,0,.3),0 18px 40px rgba(0,0,0,.45)}
+.mtable .center{background:rgba(0,0,0,.28);box-shadow:inset 0 0 0 1px rgba(255,255,255,.12),0 0 0 .6cqw rgba(0,0,0,.12)}
+/* your ledge: the same wooden rack for cards and tiles */
+.hand,.mhand,.cphand,.rack{background:linear-gradient(var(--ledge1),var(--ledge2));box-shadow:inset 0 -7px 0 var(--ledge3),inset 0 1px 0 rgba(255,255,255,.18),0 10px 22px rgba(0,0,0,.35);border:2px solid transparent}
+.hand.on,.mhand.on,.rack.on{border-color:var(--gold);box-shadow:inset 0 -7px 0 var(--ledge3),inset 0 1px 0 rgba(255,255,255,.18),0 0 0 4px rgba(226,176,74,.22),0 10px 22px rgba(0,0,0,.35)}
+.hand{padding:16px 14px 18px}.hand.b2{padding-top:26px}.mhand{padding:16px 12px 16px}
+.hand .muted,.mhand .muted,.rack .muted,.cphand .muted{color:#f1dcc0}
+/* Chinese Poker rows read as felt slots */
+.cprow{background:var(--grain),radial-gradient(ellipse at 50% 40%,var(--tf1),var(--tf2) 90%);border:2px solid rgba(255,255,255,.12)}
+.cprow.drop.can{border-color:var(--gold);background:var(--grain),linear-gradient(rgba(226,176,74,.18),rgba(226,176,74,.18)),radial-gradient(ellipse at 50% 40%,var(--tf1),var(--tf2) 90%)}
+.cpslot{border-color:rgba(255,255,255,.22)}
+/* cards and tiles get a little thickness */
+.card{box-shadow:0 1px 0 rgba(0,0,0,.25),0 3px 7px rgba(0,0,0,.38)}
+.hand .card{box-shadow:0 2px 0 rgba(0,0,0,.25),0 6px 12px rgba(0,0,0,.35)}
+.tile{box-shadow:0 1.5px 0 #d8cfb1,0 3px 0 #2f8f5f,0 4px 6px rgba(0,0,0,.4)}
+.mhand .tile{box-shadow:0 2px 0 #d8cfb1,0 5px 0 #2f8f5f,0 7px 10px rgba(0,0,0,.4)}
+.pond .tile,.edge .tile{box-shadow:0 1px 0 #d8cfb1,0 2px 0 #2f8f5f,0 3px 3px rgba(0,0,0,.35)}
+.rk{box-shadow:0 2px 0 #d9cfb3,0 4px 6px rgba(0,0,0,.45)}
+.backs .card{box-shadow:1px 0 2px rgba(0,0,0,.35)}.backs .card.pc{--cw:20px;margin-right:-12px}
+/* status line reads like a dealer's call */
+.status{display:inline-block;padding:6px 14px;border-radius:999px;background:rgba(0,0,0,.28);border:1px solid var(--line)}
+@media(max-width:600px){.ptable{padding:10px 10px 12px;border-radius:18px;box-shadow:inset 0 0 0 7px var(--rim1),inset 0 0 0 8px var(--rim2),inset 0 10px 20px rgba(0,0,0,.35),0 12px 28px rgba(0,0,0,.45)}
+ .ptable .opps{padding:4px 2px 0}.ptable .felt{min-height:130px;margin:8px 2px 0}.ptable .rktable{margin:8px 2px 0}.backs .card.pc{--cw:14px;margin-right:-9px}
+ .hand{padding:12px 10px 14px}.status{border-radius:14px}}
 </style>
 </head>
 <body>
@@ -272,20 +312,49 @@ function drawnSVG(id){
   return svgCache[id] = o.join('');
 }
 const PC = {};
+// suit shapes drawn in a 10x10 box (♦ ♣ ♥ ♠), so they never turn into emoji
+const SUITP = [
+  '<path d="M5 0L9.2 5L5 10L.8 5Z"/>',
+  '<circle cx="5" cy="2.7" r="2.45"/><circle cx="2.45" cy="6" r="2.45"/><circle cx="7.55" cy="6" r="2.45"/><path d="M4.4 5.4L3.4 10H6.6L5.6 5.4Z"/>',
+  '<path d="M5 9.6C3.6 8.3 0 5.9 0 3C0 1.3 1.2 0 2.7 0C3.8 0 4.6.7 5 1.6C5.4.7 6.2 0 7.3 0C8.8 0 10 1.3 10 3C10 5.9 6.4 8.3 5 9.6Z"/>',
+  '<path d="M5 0C3.8 1.6 0 3.9 0 6.3C0 7.8 1.1 8.8 2.4 8.8C3.3 8.8 4 8.3 4.4 7.7L3.5 10H6.5L5.6 7.7C6 8.3 6.7 8.8 7.6 8.8C8.9 8.8 10 7.8 10 6.3C10 3.9 6.2 1.6 5 0Z"/>'];
+const pip = (su, x, y, z, flip) => `<g transform="translate(${x} ${y})${flip?' rotate(180)':''} scale(${z/10}) translate(-5 -5)">${SUITP[su]}</g>`;
+const PIPS = { 2:[[30,18],[30,66]], 3:[[30,18],[30,42],[30,66]], 4:[[21,18],[39,18],[21,66],[39,66]], 5:[[21,18],[39,18],[30,42],[21,66],[39,66]],
+  6:[[21,18],[39,18],[21,42],[39,42],[21,66],[39,66]], 7:[[21,18],[39,18],[30,30],[21,42],[39,42],[21,66],[39,66]],
+  8:[[21,18],[39,18],[30,30],[21,42],[39,42],[30,54],[21,66],[39,66]], 9:[[21,17],[39,17],[21,33],[39,33],[30,42],[21,51],[39,51],[21,67],[39,67]],
+  10:[[21,17],[39,17],[30,25],[21,33],[39,33],[21,51],[39,51],[30,59],[21,67],[39,67]] };
+// court emblems (our own simple marks): crown for K, tiara for Q, plume for J
+const COURT = {
+  K: '<path d="M-9 5L-10-5L-4.5 0L0-7L4.5 0L10-5L9 5Z" fill="#e2b04a" stroke="#7a4f0a" stroke-width=".8"/><rect x="-9" y="5" width="18" height="3" rx="1" fill="#e2b04a" stroke="#7a4f0a" stroke-width=".8"/>',
+  Q: '<path d="M-9 5Q-9-2-5-4Q-3 1 0-6Q3 1 5-4Q9-2 9 5Z" fill="#e2b04a" stroke="#7a4f0a" stroke-width=".8"/><circle cx="0" cy="-6.5" r="1.8" fill="#fbf7ee" stroke="#7a4f0a" stroke-width=".6"/><rect x="-9" y="5" width="18" height="3" rx="1" fill="#e2b04a" stroke="#7a4f0a" stroke-width=".8"/>',
+  J: '<path d="M-8 6Q-8-1 0-2Q8-1 8 6Z" fill="#e2b04a" stroke="#7a4f0a" stroke-width=".8"/><path d="M1-2Q4-10 11-9Q6-6 4-2Z" fill="#fbf7ee" stroke="#7a4f0a" stroke-width=".7"/>' };
 function pcardSVG(id){
   if (PC[id]) return PC[id];
-  const r = B2.RANKS[B2.rank(id)], su = B2.SUITS[B2.suit(id)], red = B2.suit(id)===0||B2.suit(id)===2, col = red?'#c0262d':'#1d2433';
-  const big = r==='10'?17:19;
-  return PC[id] = `<svg viewBox="0 0 60 84" aria-hidden="true"><rect x=".5" y=".5" width="59" height="83" rx="5" fill="#fbf7ee" stroke="#2a1a14"/>`+
-    `<text x="5" y="${big+1}" font-size="${big}" font-weight="800" fill="${col}" font-family="Nunito Sans,sans-serif">${r}</text>`+
-    `<text x="6" y="36" font-size="15" fill="${col}">${su}</text>`+
-    `<text x="38" y="72" font-size="30" text-anchor="middle" fill="${col}" opacity=".9">${su}</text></svg>`;
+  const r = B2.RANKS[B2.rank(id)], su = B2.suit(id), red = su===0||su===2, col = red?'#c0262d':'#1d2433';
+  const n = r==='A'?1:r==='2'?2:+r;
+  const idx = `<text x="6.5" y="14" font-size="${r==='10'?11:13}" font-weight="800" text-anchor="middle" fill="${col}" font-family="Nunito Sans,sans-serif" letter-spacing="${r==='10'?-1:0}">${r}</text>${pip(su,6.5,20.5,6.5)}`;
+  const o = [`<svg viewBox="0 0 60 84" aria-hidden="true"><rect x=".5" y=".5" width="59" height="83" rx="5" fill="#fbf7ee" stroke="#2a1a14" stroke-opacity=".55"/><g fill="${col}">`, idx, `<g transform="rotate(180 30 42)">${idx}</g>`];
+  if (r==='A') o.push(su===3 ? `<circle cx="30" cy="42" r="15" fill="none" stroke="#e2b04a" stroke-width="1.4"/><circle cx="30" cy="42" r="12.5" fill="none" stroke="${col}" stroke-width=".6"/>${pip(su,30,42,19)}` : pip(su,30,42,22));
+  else if (COURT[r]) o.push(`<rect x="13" y="10" width="34" height="64" rx="3" fill="${red?'#fbe9e4':'#e9ecf3'}" stroke="${col}" stroke-width=".9"/><rect x="15" y="12" width="30" height="60" rx="2" fill="none" stroke="#e2b04a" stroke-width=".8"/>`+
+    `<g transform="translate(30 27)">${COURT[r]}</g><text x="30" y="53" font-size="20" font-weight="700" text-anchor="middle" font-family="Gowun Batang,serif" fill="${col}">${r}</text>${pip(su,30,63,8)}`);
+  else PIPS[n].forEach(([x,y]) => o.push(pip(su, x, y, 11, y>44)));
+  o.push('</g></svg>');
+  return PC[id] = o.join('');
 }
 const pcardHTML = (id, o={}) => `<${o.btn?'button':'div'} class="card pc ${o.cls||''}" ${o.btn?`data-pid="${id}" aria-pressed="${!!o.sel}" aria-label="${B2.cname(id)}"`:`title="${B2.cname(id)}"`}>${pcardSVG(id)}</${o.btn?'button':'div'}>`;
-const BACK = `<svg viewBox="0 0 60 96" aria-hidden="true"><rect x=".5" y=".5" width="59" height="95" rx="5" fill="#a3161d" stroke="#3a0a0d"/><rect x="5" y="5" width="50" height="86" rx="3" fill="none" stroke="#e2b04a" stroke-opacity=".5"/><circle cx="30" cy="48" r="11" fill="none" stroke="#e2b04a" stroke-width="2" stroke-opacity=".8"/><circle cx="30" cy="48" r="4" fill="#e2b04a" fill-opacity=".8"/></svg>`;
+// card backs: lacquer red, gold lattice, plum-blossom medallion
+function backSVG(h){
+  const x0=6, x1=54, y0=6, y1=h-6, step=8, seg=[];
+  const clip = (ax,ay,dx,dy) => { let t0=-1e3,t1=1e3; [[dx,x0-ax,x1-ax],[dy,y0-ay,y1-ay]].forEach(([d,lo,hi])=>{ if(!d) return; let a=lo/d,b=hi/d; if(a>b)[a,b]=[b,a]; t0=Math.max(t0,a); t1=Math.min(t1,b); }); return t1>t0?`M${(ax+dx*t0).toFixed(1)} ${(ay+dy*t0).toFixed(1)}L${(ax+dx*t1).toFixed(1)} ${(ay+dy*t1).toFixed(1)}`:''; };
+  for (let c=-h; c<=60+h; c+=step){ seg.push(clip(c,0,1,1), clip(c,0,-1,1)); }
+  const cy = h/2, petals = [0,1,2,3,4].map(i=>{ const a=(i*72-90)*Math.PI/180; return `<circle cx="${(30+Math.cos(a)*5.2).toFixed(1)}" cy="${(cy+Math.sin(a)*5.2).toFixed(1)}" r="4" fill="#e2b04a"/>`; }).join('');
+  return `<svg viewBox="0 0 60 ${h}" aria-hidden="true"><rect x=".5" y=".5" width="59" height="${h-1}" rx="5" fill="#a3161d" stroke="#3a0a0d"/><rect x="3.5" y="3.5" width="53" height="${h-7}" rx="3" fill="#8e1218" stroke="#e2b04a" stroke-opacity=".75"/><path d="${seg.join('')}" stroke="#e2b04a" stroke-opacity=".28" stroke-width=".8" fill="none"/><circle cx="30" cy="${cy}" r="13" fill="#8e1218" stroke="#e2b04a" stroke-width="1.2"/>${petals}<circle cx="30" cy="${cy}" r="3" fill="#8e1218"/></svg>`;
+}
+const BACK = backSVG(96), PBACK = backSVG(84);
 const cardLabel = id => GS.cname(id);
 const cardHTML = (id, o={}) => `<${o.btn?'button':'div'} class="card ${o.cls||''}" data-cid="${id}" ${o.btn?`data-id="${id}" aria-label="Play ${cardLabel(id)}"`:`title="${cardLabel(id)}"`}>${cardSVG(id)}</${o.btn?'button':'div'}>`;
 const backHTML = () => `<div class="card">${BACK}</div>`;
+const pbackHTML = () => `<div class="card pc">${PBACK}</div>`;
 
 // ===== app state =====
 const st = { recorded:new Set(), mjv:'my', mjSel:null, sel:new Set(), sortBy:'rank', view:'lobby', me:null, db:null, user:null, online:false, room:null, code:null, unsub:null, local:null, err:'', game:'gostop', seats:3, lastSeq:-1, seen:new Set(), busy:false };
@@ -447,11 +516,11 @@ function tableView(){
   const html = `<div class="wrap">
    <div class="top"><h2>Go-Stop${st.online?` · room <span style="color:var(--gold)">${esc(st.code)}</span>`:' · practice'}</h2>
      <div class="row"><span class="small muted">Round ${s.round} · ${GS.threshold(s)} pts to go/stop</span><button class="btn" id="leave">Leave</button></div></div>
-   <div class="opps">${order.map(opp).join('')}</div>
+   <div class="ptable t-gs"><div class="opps">${order.map(opp).join('')}</div>
    <div class="felt" aria-label="Table">
      <div class="stock">${s.stock.length?backHTML():''}<b>${s.stock.length} in pile</b></div>
      <div class="groups">${s.table.length ? gsSlots(s, groups).map(m=> m==null ? `<div class="grp slot" aria-hidden="true"><div class="card slotcard"></div></div>` : `<div class="grp">${groups[m].map(id=>cardHTML(id,{cls:fresh(id)?'new':''})).join('')}</div>`).join('') : '<span class="muted">Table is empty</span>'}</div>
-   </div>
+   </div></div>
    <div class="me">
      <div>
        <div class="status" role="status">${status}</div>
@@ -495,15 +564,15 @@ function big2View(s){
   else status = `${esc(s.players[s.turn].name)} is thinking…`;
   const seat = i => `<div class="seat ${s.turn===i&&s.phase!=='over'?'on':''}"><h3><span class="nmav">${pAv(s.players[i])}${esc(s.players[i].name)}${s.players[i].bot?' <span class="small muted">(computer)</span>':''}</span><span class="chips">${s.hands[i].length} cards</span></h3>
      <div class="small muted">chips ${s.chips[i]>0?'+':''}${s.chips[i]} ${s.passed[i]?'<span class="pass">passed</span>':''}${s.hands[i].length===1?' <span class="pass" style="background:var(--red);color:#fff">last card</span>':''}</div>
-     <div class="backs">${s.hands[i].map(()=>backHTML()).join('')}</div>
+     <div class="backs">${s.hands[i].map(()=>pbackHTML()).join('')}</div>
      ${st.online && isHost() && !s.players[i].bot && s.phase!=='over' ? `<button class="btn small" data-botify="${i}" style="min-height:32px;margin-top:6px">Let computer play for them</button>`:''}</div>`;
   const trick = s.cur ? `<div class="trick"><div class="cards">${s.cur.ids.map(id=>pcardHTML(id,{cls:s.seq!==st.lastSeq?'new':''})).join('')}</div><span class="small muted">${esc(s.players[s.cur.by].name)} · ${B2.comboName(s.cur.cb)}</span></div>`
      : `<span class="muted">${s.phase==='over'?'Round over':esc(s.players[s.turn].name)+' leads a new trick'}</span>`;
   return `<div class="wrap">
    <div class="top"><h2>Big Two${st.online?` · room <span style="color:var(--gold)">${esc(st.code)}</span>`:' · practice'}</h2>
      <div class="row"><span class="small muted">Round ${s.round}</span><button class="btn" id="leave">Leave</button></div></div>
-   <div class="opps">${order.map(seat).join('')}</div>
-   <div class="felt" aria-label="Table" style="grid-template-columns:minmax(0,1fr);justify-items:center">${trick}</div>
+   <div class="ptable t-b2"><div class="opps">${order.map(seat).join('')}</div>
+   <div class="felt" aria-label="Table" style="grid-template-columns:minmax(0,1fr);justify-items:center">${trick}</div></div>
    <div class="me">
      <div>
        <div class="status" role="status">${status}</div>
